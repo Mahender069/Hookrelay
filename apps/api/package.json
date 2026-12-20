@@ -1,0 +1,34 @@
+{
+  "name": "@hookrelay/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsup src/server.ts --format esm --no-splitting --external @prisma/client",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hookrelay/config": "workspace:*",
+    "@hookrelay/contracts": "workspace:*",
+    "@hookrelay/core": "workspace:*",
+    "@hookrelay/database": "workspace:*",
+    "@hookrelay/observability": "workspace:*",
+    "amqplib": "^0.10.5",
+    "cors": "^2.8.5",
+    "express": "^5.3.0",
+    "helmet": "^8.1.0",
+    "ioredis": "^5.6.1"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.7",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.6",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.0",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}

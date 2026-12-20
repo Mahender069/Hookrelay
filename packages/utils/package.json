@@ -1,0 +1,13 @@
+{
+  "name": "@hookrelay/utils",
+  "version": "1.0.0",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "type": "module",
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

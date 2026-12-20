@@ -1,0 +1,53 @@
+{
+  "name": "hookrelay",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "dev:infra": "docker compose up -d postgres rabbitmq redis",
+    "dev:api": "pnpm --filter @hookrelay/api dev",
+    "dev:consumer": "pnpm --filter @hookrelay/worker dev:consumer",
+    "dev:publisher": "pnpm --filter @hookrelay/worker dev:publisher",
+    "dev:scheduler": "pnpm --filter @hookrelay/worker dev:scheduler",
+    "dev:dashboard": "pnpm --filter @hookrelay/dashboard dev",
+    "db:migrate": "pnpm --filter @hookrelay/database migrate:dev",
+    "db:reset": "pnpm --filter @hookrelay/database migrate:reset",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.1",
+    "@hookrelay/config": "workspace:*",
+    "@hookrelay/contracts": "workspace:*",
+    "@hookrelay/core": "workspace:*",
+    "@hookrelay/database": "workspace:*",
+    "@hookrelay/observability": "workspace:*",
+    "@types/node": "^22.15.3",
+    "@types/supertest": "^6.0.3",
+    "eslint": "^9.25.1",
+    "eslint-config-prettier": "^10.1.2",
+    "ioredis": "^5.6.1",
+    "prettier": "^3.5.3",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.3",
+    "turbo": "^2.11.17",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.1",
+    "vitest": "^3.1.1"
+  }
+}
