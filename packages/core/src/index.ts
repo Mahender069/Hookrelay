@@ -11,3 +11,11 @@ export {
   generateSigningSecret,
   type RandomBytesFn,
 } from './secrets.js';
+export { newPublicId, type PublicIdPrefix } from './ids.js';
+export {
+  extractApiKeyPrefix,
+  generateApiKey,
+  hashApiKey,
+  verifyApiKey,
+  type GeneratedApiKey,
+} from './api-keys.js';

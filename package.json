@@ -28,7 +28,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run --project unit",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration --no-file-parallelism"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.1",
@@ -37,9 +37,11 @@
     "@hookrelay/core": "workspace:*",
     "@hookrelay/database": "workspace:*",
     "@hookrelay/observability": "workspace:*",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.15.3",
     "@types/supertest": "^6.0.3",
     "eslint": "^9.25.1",
+    "express": "^5.3.0",
     "eslint-config-prettier": "^10.1.2",
     "ioredis": "^5.6.1",
     "prettier": "^3.5.3",

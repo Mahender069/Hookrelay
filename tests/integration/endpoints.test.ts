@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { Redis } from 'ioredis';
 import request from 'supertest';
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { parseEnv } from '@hookrelay/config';
@@ -35,6 +36,7 @@ function makeTestApp() {
     env: testEnv,
     logger: createLogger({ level: 'silent' }),
     prisma: testPrisma,
+    redis: {} as Redis,
     healthChecker: {
       checkDb: async () => true,
       checkRedis: async () => true,

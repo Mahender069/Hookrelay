@@ -14,6 +14,7 @@ const app = createApp({
   env,
   logger,
   prisma,
+  redis,
   healthChecker: createHealthChecker({
     prisma,
     redis,

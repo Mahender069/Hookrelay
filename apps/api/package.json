@@ -16,6 +16,7 @@
     "@hookrelay/database": "workspace:*",
     "@hookrelay/observability": "workspace:*",
     "amqplib": "^0.10.5",
+    "argon2": "^0.43.0",
     "cors": "^2.8.5",
     "express": "^5.3.0",
     "helmet": "^8.1.0",
