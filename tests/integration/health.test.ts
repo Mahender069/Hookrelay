@@ -33,6 +33,7 @@ describe('GET /health (integration)', () => {
       env: testEnv,
       logger: createLogger({ level: 'silent' }),
       prisma: testPrisma,
+      redis,
       healthChecker: createHealthChecker({
         prisma: testPrisma,
         redis,

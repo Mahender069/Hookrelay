@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, it, expect } from 'vitest';
 import { z } from '@hookrelay/contracts';
 import { parseEnv } from '@hookrelay/config';
+import type { Redis } from 'ioredis';
 import type { PrismaClient } from '@hookrelay/database';
 import { createLogger, requestIdMiddleware } from '@hookrelay/observability';
 import { createApp } from './app.js';
@@ -28,6 +29,7 @@ describe('apps/api createApp & middleware', () => {
       env: testEnv,
       logger: silentLogger,
       prisma: {} as PrismaClient,
+      redis: {} as Redis,
       healthChecker: {
         checkDb: async () => true,
         checkRedis: async () => true,
@@ -49,6 +51,7 @@ describe('apps/api createApp & middleware', () => {
       env: testEnv,
       logger: silentLogger,
       prisma: {} as PrismaClient,
+      redis: {} as Redis,
       healthChecker: {
         checkDb: async () => true,
         checkRedis: async () => false,
@@ -69,6 +72,7 @@ describe('apps/api createApp & middleware', () => {
       env: testEnv,
       logger: silentLogger,
       prisma: {} as PrismaClient,
+      redis: {} as Redis,
       healthChecker: {
         checkDb: async () => true,
         checkRedis: async () => true,

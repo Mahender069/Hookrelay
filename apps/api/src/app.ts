@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import type { Redis } from 'ioredis';
 import type { Env } from '@hookrelay/config';
 import type { DnsResolver } from '@hookrelay/core';
 import type { PrismaClient } from '@hookrelay/database';
@@ -9,16 +10,28 @@ import { requestIdMiddleware, type Logger } from '@hookrelay/observability';
 import { AppError } from './errors/app-error.js';
 import { createHealthRouter, type HealthChecker } from './health/health.route.js';
 import { createAuthenticateSession } from './middleware/authenticate-session.js';
+import { createCsrfCheck } from './middleware/csrf.js';
 import { createErrorHandler } from './middleware/error-handler.js';
+import { createAuthRateLimiter } from './middleware/rate-limit-auth.js';
 import { createRequireMembership } from './middleware/require-membership.js';
+import { ApiKeysController } from './modules/api-keys/api-keys.controller.js';
+import { createApiKeysRouter } from './modules/api-keys/api-keys.routes.js';
+import { ApiKeysService } from './modules/api-keys/api-keys.service.js';
+import { AuthController } from './modules/auth/auth.controller.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { AuthService } from './modules/auth/auth.service.js';
 import { EndpointsController } from './modules/endpoints/endpoints.controller.js';
 import { createEndpointsRouter } from './modules/endpoints/endpoints.routes.js';
 import { EndpointsService } from './modules/endpoints/endpoints.service.js';
+import { OrganizationsController } from './modules/organizations/organizations.controller.js';
+import { createOrganizationsRouter } from './modules/organizations/organizations.routes.js';
+import { OrganizationsService } from './modules/organizations/organizations.service.js';
 
 export interface AppDeps {
   env: Env;
   logger: Logger;
   prisma: PrismaClient;
+  redis: Redis;
   healthChecker: HealthChecker;
   resolveDns?: DnsResolver;
 }
@@ -49,13 +62,35 @@ export function createApp(deps: AppDeps): Express {
 
   const authenticateSession = createAuthenticateSession(deps.prisma, deps.env);
   const requireMembership = createRequireMembership(deps.prisma, deps.env);
-  const endpointsService = new EndpointsService(
-    deps.prisma,
-    deps.env,
-    deps.resolveDns ?? defaultDnsResolver,
-  );
-  const endpointsController = new EndpointsController(endpointsService);
+  const csrfCheck = createCsrfCheck(deps.env);
+  const authRateLimiter = createAuthRateLimiter({ redis: deps.redis });
 
+  const authController = new AuthController(
+    new AuthService(deps.prisma, deps.env),
+    deps.env,
+  );
+  const organizationsController = new OrganizationsController(
+    new OrganizationsService(deps.prisma),
+  );
+  const apiKeysController = new ApiKeysController(new ApiKeysService(deps.prisma, deps.env));
+  const endpointsController = new EndpointsController(
+    new EndpointsService(deps.prisma, deps.env, deps.resolveDns ?? defaultDnsResolver),
+  );
+
+  app.use('/api/v1', createAuthRouter(authController, authenticateSession, authRateLimiter));
+  app.use(
+    '/api/v1',
+    createOrganizationsRouter(
+      organizationsController,
+      authenticateSession,
+      requireMembership,
+      csrfCheck,
+    ),
+  );
+  app.use(
+    '/api/v1/api-keys',
+    createApiKeysRouter(apiKeysController, authenticateSession, requireMembership),
+  );
   app.use(
     '/api/v1/endpoints',
     createEndpointsRouter(endpointsController, authenticateSession, requireMembership),
