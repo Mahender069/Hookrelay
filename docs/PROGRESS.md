@@ -3,8 +3,8 @@
 > The agent reads this at the start of every session and updates it at the end of every task.
 > Keep it short and current. History lives in git.
 
-**Current phase:** Phase 2 — Endpoint management & SSRF protection
-**Current branch:** `phase-2-endpoints`
+**Current phase:** Phase 1 — Identity & tenants (complete; ready for Phase 3)
+**Current branch:** `phase-1-identity`
 **Last updated:** 2026-12-20 by agent
 
 ---
@@ -12,7 +12,7 @@
 ## Phase checklist
 
 - [x] **Phase 0** — Repository & foundations
-- [ ] **Phase 1** — Identity & tenants (auth/org/member/api-key routes still pending; session + membership middleware implemented for Phase 2)
+- [x] **Phase 1** — Identity & tenants
 - [x] **Phase 2** — Endpoint management & SSRF protection
 - [ ] **Phase 3** — Event ingestion (transactional outbox)
 - [ ] **Phase 4** — Queue & first delivery
@@ -24,6 +24,7 @@
 _(none)_
 
 ## Done recently
+- Implemented Phase 1: `packages/core` (`ids.ts`, `api-keys.ts`), `packages/contracts` (`auth.schema.ts`, `organizations.schema.ts`, `api-keys.schema.ts`), `apps/api` auth (Argon2id, sessions, fail-closed Redis rate limiter), organizations/members (last-OWNER guard), API keys + `authenticate-api-key` middleware, and integration tests (`auth`, `organizations`, `api-keys`, `tenant-isolation`)
 - Implemented Phase 2: `packages/core` (`ip-safety.ts`, `url-safety.ts`, `secrets.ts`), `packages/contracts` (`endpoints.schema.ts`), `apps/api` session/membership middleware + `/api/v1/endpoints` CRUD, subscriptions, soft-disable, secret rotation + audit log, and unit + integration tests (`69` unit, `6` integration)
 - Completed Phase 0 verification (`pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:integration` all green against Docker Postgres/Redis/RabbitMQ)
 - Implemented Phase 0 repository & foundations: root configs, Docker Compose, `packages/config`, `packages/observability`, `packages/core` & `packages/contracts` skeletons, `packages/database` Prisma schema + initial migration + raw-SQL constraints/indexes, `apps/api` (`createApp()`, `/health`, `AppError`, error-handler, `validate`), `tests/integration/helpers` + `health.test.ts`, and `.github/workflows/ci.yml`
