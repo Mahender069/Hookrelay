@@ -24,7 +24,8 @@ pnpm dev:publisher
 pnpm dev:consumer
 pnpm dev:scheduler
 pnpm dev:dashboard              # :3000
-pnpm --filter @hookrelay/receiver-sim dev   # fake customer endpoint
+export RECEIVER_SIM_SECRET="whsec_local-test"
+pnpm dev:receiver               # fake customer endpoint on :4100
 ```
 
 ## Send your first event

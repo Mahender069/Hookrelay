@@ -25,6 +25,9 @@ import { AuthService } from './modules/auth/auth.service.js';
 import { EndpointsController } from './modules/endpoints/endpoints.controller.js';
 import { createEndpointsRouter } from './modules/endpoints/endpoints.routes.js';
 import { EndpointsService } from './modules/endpoints/endpoints.service.js';
+import { DeliveriesController } from './modules/deliveries/deliveries.controller.js';
+import { createDeliveriesRouter } from './modules/deliveries/deliveries.routes.js';
+import { DeliveriesService } from './modules/deliveries/deliveries.service.js';
 import { EventsController } from './modules/events/events.controller.js';
 import { createEventsRouter } from './modules/events/events.routes.js';
 import { EventsService } from './modules/events/events.service.js';
@@ -81,6 +84,7 @@ export function createApp(deps: AppDeps): Express {
   const endpointsController = new EndpointsController(
     new EndpointsService(deps.prisma, deps.env, deps.resolveDns ?? defaultDnsResolver),
   );
+  const deliveriesController = new DeliveriesController(new DeliveriesService(deps.prisma));
 
   app.use('/api/v1', createAuthRouter(authController, authenticateSession, authRateLimiter));
   app.use(
@@ -92,6 +96,10 @@ export function createApp(deps: AppDeps): Express {
       requireMembership,
       ingestRateLimiter,
     ),
+  );
+  app.use(
+    '/api/v1',
+    createDeliveriesRouter(deliveriesController, authenticateSession, requireMembership),
   );
   app.use(
     '/api/v1',

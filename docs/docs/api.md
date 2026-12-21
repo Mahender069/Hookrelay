@@ -201,6 +201,8 @@ Replay response `202` with the updated delivery. Replaying anything else ⇒ `40
 
 Attempt item: `attempt_number, started_at, finished_at, duration_ms, outcome, response_status_code, error_code, error_message, response_body_excerpt, request_url`. **Never** include request secrets/headers beyond the allowlist.
 
+Delivery and attempt reads require a session and membership in the active organization. Lists use descending `(created_at, id)` keyset pagination; detail and attempt lookups scope through `organization_id`. Attempt timelines are ascending by `attempt_number`.
+
 ---
 
 ## 7. API keys

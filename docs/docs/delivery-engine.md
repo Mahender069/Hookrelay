@@ -35,6 +35,7 @@ Rules:
 - A crash between confirm and `markPublished` yields a duplicate message later. **By design.**
 - Keep the claim short. Never hold the DB transaction open while waiting for confirms (the claim `UPDATE` commits first; the `lock_token`/`locked_at` is the claim).
 - If RabbitMQ is down: reconnect with capped exponential backoff; don't crash-loop the process.
+- Phase 4 records non-2xx HTTP results and marks the delivery `FAILED`; retry scheduling is wired in Phase 5.
 
 ---
 
