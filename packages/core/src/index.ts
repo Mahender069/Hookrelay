@@ -12,6 +12,7 @@ export {
   type RandomBytesFn,
 } from './secrets.js';
 export { newPublicId, type PublicIdPrefix } from './ids.js';
+export { canonicalJson, sha256 } from './canonical-json.js';
 export {
   extractApiKeyPrefix,
   generateApiKey,

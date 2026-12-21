@@ -166,12 +166,14 @@ Content-Type: application/json
 
 Ingestion algorithm (all in `events.service.ts`, one transaction):
 
-1. Resolve org from API key; rate-limit (`INGEST_RATE_LIMIT_PER_SEC`).
-2. Validate body; `data` must be a JSON object; enforce size.
+1. Resolve org from API key; atomically apply a Redis token bucket (`INGEST_RATE_LIMIT_PER_SEC`, fail-open if Redis is unavailable).
+2. Validate body; `data` must be a JSON object; enforce `MAX_EVENT_BYTES` against canonical JSON bytes.
 3. If `Idempotency-Key`: `request_hash = sha256(canonicalJson(body))`.
    `INSERT … ON CONFLICT DO NOTHING`. No row inserted ⇒ load existing: same hash ⇒ return original event (`202`); different hash ⇒ `409 IDEMPOTENCY_KEY_REUSED`. (A concurrent duplicate blocks on the unique index until the first tx commits, so no "in progress" state is needed.)
 4. Insert event; find active endpoints with matching subscription; insert deliveries (`max_attempts = DEFAULT_MAX_ATTEMPTS`) and outbox rows; set `idempotency_keys.event_id`.
 5. Commit → `202`.
+
+`GET /events` and `GET /events/:eventId` require a session and organization membership. Lists use descending `(created_at, id)` keyset pagination and are always scoped to the active organization. Event and matching active endpoint deliveries plus `DELIVERY_REQUESTED` outbox rows are committed together; the API never publishes to RabbitMQ.
 
 Zero matching endpoints is **not** an error: the event is stored, `202` returned, no deliveries created.
 

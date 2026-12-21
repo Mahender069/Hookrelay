@@ -3,3 +3,4 @@ export * from './auth.schema.js';
 export * from './organizations.schema.js';
 export * from './api-keys.schema.js';
 export * from './endpoints.schema.js';
+export * from './events.schema.js';
