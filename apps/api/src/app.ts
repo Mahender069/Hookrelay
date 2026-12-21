@@ -13,6 +13,8 @@ import { createAuthenticateSession } from './middleware/authenticate-session.js'
 import { createCsrfCheck } from './middleware/csrf.js';
 import { createErrorHandler } from './middleware/error-handler.js';
 import { createAuthRateLimiter } from './middleware/rate-limit-auth.js';
+import { createAuthenticateApiKey } from './middleware/authenticate-api-key.js';
+import { createIngestRateLimiter } from './middleware/rate-limit-ingest.js';
 import { createRequireMembership } from './middleware/require-membership.js';
 import { ApiKeysController } from './modules/api-keys/api-keys.controller.js';
 import { createApiKeysRouter } from './modules/api-keys/api-keys.routes.js';
@@ -23,6 +25,9 @@ import { AuthService } from './modules/auth/auth.service.js';
 import { EndpointsController } from './modules/endpoints/endpoints.controller.js';
 import { createEndpointsRouter } from './modules/endpoints/endpoints.routes.js';
 import { EndpointsService } from './modules/endpoints/endpoints.service.js';
+import { EventsController } from './modules/events/events.controller.js';
+import { createEventsRouter } from './modules/events/events.routes.js';
+import { EventsService } from './modules/events/events.service.js';
 import { OrganizationsController } from './modules/organizations/organizations.controller.js';
 import { createOrganizationsRouter } from './modules/organizations/organizations.routes.js';
 import { OrganizationsService } from './modules/organizations/organizations.service.js';
@@ -56,7 +61,7 @@ export function createApp(deps: AppDeps): Express {
     }),
   );
   app.use(requestIdMiddleware);
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: deps.env.MAX_EVENT_BYTES + 64 * 1024 }));
 
   app.use(createHealthRouter(deps.healthChecker));
 
@@ -64,11 +69,11 @@ export function createApp(deps: AppDeps): Express {
   const requireMembership = createRequireMembership(deps.prisma, deps.env);
   const csrfCheck = createCsrfCheck(deps.env);
   const authRateLimiter = createAuthRateLimiter({ redis: deps.redis });
+  const authenticateApiKey = createAuthenticateApiKey(deps.prisma, deps.env);
+  const eventsController = new EventsController(new EventsService(deps.prisma, deps.env));
+  const ingestRateLimiter = createIngestRateLimiter(deps.redis, deps.env, deps.logger);
 
-  const authController = new AuthController(
-    new AuthService(deps.prisma, deps.env),
-    deps.env,
-  );
+  const authController = new AuthController(new AuthService(deps.prisma, deps.env), deps.env);
   const organizationsController = new OrganizationsController(
     new OrganizationsService(deps.prisma),
   );
@@ -78,6 +83,16 @@ export function createApp(deps: AppDeps): Express {
   );
 
   app.use('/api/v1', createAuthRouter(authController, authenticateSession, authRateLimiter));
+  app.use(
+    '/api/v1',
+    createEventsRouter(
+      eventsController,
+      authenticateApiKey,
+      authenticateSession,
+      requireMembership,
+      ingestRateLimiter,
+    ),
+  );
   app.use(
     '/api/v1',
     createOrganizationsRouter(
@@ -95,7 +110,6 @@ export function createApp(deps: AppDeps): Express {
     '/api/v1/endpoints',
     createEndpointsRouter(endpointsController, authenticateSession, requireMembership),
   );
-
   app.use((_req, _res, next) => {
     next(new AppError('NOT_FOUND', 404, 'Route not found'));
   });
