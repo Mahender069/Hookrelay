@@ -127,7 +127,7 @@ export class EventsService {
                 aggregateType: 'DELIVERY',
                 aggregateId: delivery.id,
                 messageType: 'DELIVERY_REQUESTED',
-                payload: { delivery_id: delivery.publicId },
+                payload: { delivery_id: delivery.id },
               },
             });
           }

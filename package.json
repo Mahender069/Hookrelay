@@ -20,6 +20,7 @@
     "dev:api": "pnpm --filter @hookrelay/api dev",
     "dev:consumer": "pnpm --filter @hookrelay/worker dev:consumer",
     "dev:publisher": "pnpm --filter @hookrelay/worker dev:publisher",
+    "dev:receiver": "pnpm --filter @hookrelay/receiver-sim dev",
     "dev:scheduler": "pnpm --filter @hookrelay/worker dev:scheduler",
     "dev:dashboard": "pnpm --filter @hookrelay/dashboard dev",
     "db:migrate": "pnpm --filter @hookrelay/database migrate:dev",

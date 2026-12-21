@@ -3,8 +3,8 @@
 > The agent reads this at the start of every session and updates it at the end of every task.
 > Keep it short and current. History lives in git.
 
-**Current phase:** Phase 3 — Event ingestion (complete; ready for Phase 4)
-**Current branch:** `phase-3-ingestion`
+**Current phase:** Phase 4 — Queue & first delivery (complete; ready for Phase 5)
+**Current branch:** `phase-4-first-delivery`
 **Last updated:** 2026-12-21
 
 ---
@@ -15,7 +15,7 @@
 - [x] **Phase 1** — Identity & tenants
 - [x] **Phase 2** — Endpoint management & SSRF protection
 - [x] **Phase 3** — Event ingestion (transactional outbox)
-- [ ] **Phase 4** — Queue & first delivery
+- [x] **Phase 4** — Queue & first delivery
 - [ ] **Phase 5** — Reliability (retries, recovery, replay)
 - [ ] **Phase 6** — Dashboard
 - [ ] **Phase 7** — Production-minded hardening
@@ -25,6 +25,7 @@
 _(none)_
 
 ## Done recently
+- Implemented Phase 4 delivery: RabbitMQ quorum/DLX topology, confirm-based outbox publisher with stale-claim recovery, validated delivery messages, guarded consumer claims and completions, signed SSRF-safe HTTP with bounded response excerpts, append-only attempts before ack, receiver simulator, and tenant-scoped delivery/attempt read APIs; verification passed with 82 unit tests, 21 integration tests, lint, typecheck, and build
 
 - Implemented Phase 3 event ingestion: canonical JSON/SHA-256 request hashing, event contracts, API-key authenticated `POST /events`, fail-open Redis token-bucket limiter, transactional event/delivery/outbox writes, idempotency conflict handling, tenant-scoped event list/detail APIs, and integration coverage for concurrency, fan-out, inactive endpoints, payload limits, and tenant isolation
 - Implemented Phase 1: `packages/core` (`ids.ts`, `api-keys.ts`), `packages/contracts` (`auth.schema.ts`, `organizations.schema.ts`, `api-keys.schema.ts`), `apps/api` auth (Argon2id, sessions, fail-closed Redis rate limiter), organizations/members (last-OWNER guard), API keys + `authenticate-api-key` middleware, and integration tests (`auth`, `organizations`, `api-keys`, `tenant-isolation`)
@@ -46,7 +47,7 @@ _(things intentionally postponed, with the phase they belong to)_
 
 ## Next session start here
 
-Implement Phase 4 queue and first delivery; read Phase 4 in `docs/docs/phases.md`, `docs/docs/delivery-engine.md` §§1–4 and 6–7, `docs/docs/database.md` §§4.1–4.3, `docs/docs/architecture.md` §§3.2–3.3, and `docs/docs/testing.md` §6.
+Implement Phase 5 reliability (retry policy, scheduler, lease reaper, sweeper, replay, and cancel); read Phase 5 in `docs/docs/phases.md`, all of `docs/docs/delivery-engine.md`, `docs/docs/database.md` §4, and `docs/docs/testing.md` §6.
 
 ---
 

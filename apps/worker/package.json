@@ -1,0 +1,27 @@
+{
+  "name": "@hookrelay/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:publisher": "tsx watch src/publisher.ts",
+    "dev:consumer": "tsx watch src/consumer.ts",
+    "build": "tsup src/publisher.ts src/consumer.ts --format esm --out-dir dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hookrelay/config": "workspace:*",
+    "@hookrelay/contracts": "workspace:*",
+    "@hookrelay/core": "workspace:*",
+    "@hookrelay/database": "workspace:*",
+    "@hookrelay/observability": "workspace:*",
+    "amqplib": "^0.10.9",
+    "undici": "^6.29.2"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}
