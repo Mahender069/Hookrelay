@@ -4,7 +4,7 @@
 > Keep it short and current. History lives in git.
 
 **Current phase:** Phase 3 — Event ingestion (complete; ready for Phase 4)
-**Current branch:** `main`
+**Current branch:** `phase-3-ingestion`
 **Last updated:** 2026-12-21
 
 ---
