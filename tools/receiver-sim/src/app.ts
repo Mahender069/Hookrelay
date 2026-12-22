@@ -10,10 +10,18 @@ export interface ReceivedRequest {
   received_at: string;
 }
 
-export function createReceiverSim(secret: string): { app: Express; received: ReceivedRequest[] } {
+export interface ReceiverSimClock {
+  now(): Date;
+}
+
+export function createReceiverSim(
+  secret: string,
+  options: { clock?: ReceiverSimClock } = {},
+): { app: Express; received: ReceivedRequest[] } {
   const app = express();
   const received: ReceivedRequest[] = [];
   const counts = new Map<string, number>();
+  const clock = options.clock ?? { now: () => new Date() };
   app.disable('x-powered-by');
   app.use(express.raw({ type: 'application/json', limit: '256kb' }));
 
@@ -26,7 +34,7 @@ export function createReceiverSim(secret: string): { app: Express; received: Rec
     const expectedBuffer = Buffer.from(expected);
     const signatureValid =
       Number.isFinite(timestamp) &&
-      Math.abs(Date.now() / 1000 - timestamp) <= 300 &&
+      Math.abs(clock.now().getTime() / 1000 - timestamp) <= 300 &&
       givenBuffer.length === expectedBuffer.length &&
       timingSafeEqual(givenBuffer, expectedBuffer);
     let parsed: { id?: string } = {};
@@ -41,7 +49,7 @@ export function createReceiverSim(secret: string): { app: Express; received: Rec
       attempt: Number(req.header('X-HookRelay-Attempt')) || null,
       signature_valid: signatureValid,
       body,
-      received_at: new Date().toISOString(),
+      received_at: clock.now().toISOString(),
     };
     received.push(item);
     const countKey = item.delivery_id ?? item.event_id ?? 'unknown';

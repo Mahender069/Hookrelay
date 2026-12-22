@@ -29,3 +29,11 @@ export type DeliveryListQuery = z.infer<typeof deliveryListQuerySchema>;
 export const deliveryIdParamSchema = z.object({
   deliveryId: z.string().regex(/^dlv_[0-9A-HJKMNP-TV-Z]{26}$/),
 });
+
+export const bulkReplaySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).default(100),
+  })
+  .default({});
+
+export type BulkReplayInput = z.infer<typeof bulkReplaySchema>;

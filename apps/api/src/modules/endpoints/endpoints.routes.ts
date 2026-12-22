@@ -5,6 +5,7 @@ import {
   listEndpointsQuerySchema,
   replaceSubscriptionsSchema,
   updateEndpointSchema,
+  bulkReplaySchema,
 } from '@hookrelay/contracts';
 import type { OrganizationRole } from '@hookrelay/database';
 import { validate } from '../../middleware/validate.js';
@@ -71,6 +72,13 @@ export function createEndpointsRouter(
     requireRole('ADMIN'),
     validate({ params: endpointIdParamSchema }),
     controller.rotateSecret,
+  );
+
+  router.post(
+    '/:endpointId/replay-failed',
+    requireRole('DEVELOPER'),
+    validate({ params: endpointIdParamSchema, body: bulkReplaySchema }),
+    controller.replayFailed,
   );
 
   return router;

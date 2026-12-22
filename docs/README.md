@@ -28,6 +28,11 @@ export RECEIVER_SIM_SECRET="whsec_local-test"
 pnpm dev:receiver               # fake customer endpoint on :4100
 ```
 
+The development retry profile uses an 8-attempt budget with a 5-second base delay,
+which is intentionally short for demos. For production, use a longer window such as
+`RETRY_BASE_DELAY_MS=30000`, `RETRY_MAX_DELAY_MS=3600000`, and
+`DEFAULT_MAX_ATTEMPTS=10`.
+
 ## Send your first event
 
 ```bash
@@ -46,7 +51,9 @@ _TODO: paste the receiver example from `docs/delivery-engine.md §6`._
 
 ## Failure demo
 
-_TODO (Phase 7): script in `tools/demo` — healthy endpoint + flaky endpoint, retry until success, duplicate ingestion, replay, kill the consumer mid-request._
+Use `POST /flaky?failFirst=3` in the receiver simulator to watch a delivery move
+through retry wait and eventually succeed. Exhausted deliveries can be replayed with
+`POST /api/v1/deliveries/:deliveryId/replay`; attempt history remains append-only.
 
 ## API
 
