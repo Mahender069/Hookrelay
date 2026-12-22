@@ -2,6 +2,7 @@ import type { Env } from '@hookrelay/config';
 import type { IngestEventInput, ListEventsQuery } from '@hookrelay/contracts';
 import { canonicalJson, newPublicId, sha256 } from '@hookrelay/core';
 import type { Prisma, PrismaClient } from '@hookrelay/database';
+import { appMetrics, type Metrics } from '@hookrelay/observability';
 import { AppError } from '../../errors/app-error.js';
 
 interface Cursor {
@@ -38,6 +39,7 @@ export class EventsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly env: Env,
+    private readonly metrics: Metrics = appMetrics,
   ) {}
 
   async ingest(organizationId: string, input: IngestEventInput, idempotencyKey?: string) {
@@ -48,6 +50,7 @@ export class EventsService {
     };
     const bytes = Buffer.byteLength(canonicalJson(payload), 'utf8');
     if (bytes > this.env.MAX_EVENT_BYTES) {
+      this.metrics.eventsIngested.inc({ result: 'rejected' });
       throw new AppError(
         'PAYLOAD_TOO_LARGE',
         413,
@@ -141,6 +144,7 @@ export class EventsService {
         },
         { isolationLevel: 'ReadCommitted' },
       );
+      this.metrics.eventsIngested.inc({ result: result.duplicate ? 'duplicate' : 'accepted' });
       return result;
     } catch (error) {
       // A concurrent insert waits on the unique index; after the winner commits, read its result.
@@ -171,6 +175,7 @@ export class EventsService {
           }
         }
       }
+      if (error instanceof AppError) this.metrics.eventsIngested.inc({ result: 'rejected' });
       throw error;
     }
   }

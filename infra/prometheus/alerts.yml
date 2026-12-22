@@ -1,0 +1,97 @@
+groups:
+  - name: hookrelay.operations
+    rules:
+      - alert: HookRelayOutboxStuck
+        expr: hookrelay_outbox_oldest_age_seconds > 60
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: HookRelay outbox is not draining
+          runbook: docs/docs/operations.md#31-outbox-backlog--publisher-not-publishing
+      - alert: HookRelayQueueGrowing
+        expr: deriv(hookrelay_queue_messages{queue="delivery.pending"}[15m]) > 0
+        for: 15m
+        labels:
+          severity: warn
+        annotations:
+          summary: delivery.pending is growing
+          runbook: docs/docs/operations.md#33-deliveries-stuck-in-pending
+      - alert: HookRelayProcessingStuck
+        expr: hookrelay_processing_stuck > 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: Processing deliveries are past their leases
+          runbook: docs/docs/operations.md#32-deliveries-stuck-in-processing
+      - alert: HookRelayRetrySchedulerLag
+        expr: hookrelay_retry_due > 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: Due retries are waiting for the scheduler
+          runbook: docs/docs/operations.md#32-deliveries-stuck-in-processing
+      - alert: HookRelayHighFailureRate
+        expr: |
+          sum(rate(hookrelay_deliveries_total{status="failed"}[15m])) /
+          clamp_min(sum(rate(hookrelay_deliveries_total{status=~"succeeded|failed"}[15m])), 1) > 0.20
+        for: 15m
+        labels:
+          severity: warn
+        annotations:
+          summary: Platform delivery failure rate is above 20 percent
+          runbook: docs/docs/operations.md#38-customer-endpoint-flapping
+      - alert: HookRelayDeadLetterQueueNonEmpty
+        expr: hookrelay_queue_messages{queue="delivery.dead"} > 0
+        for: 5m
+        labels:
+          severity: warn
+        annotations:
+          summary: delivery.dead contains messages
+          runbook: docs/docs/operations.md#37-poison-messages-in-deliverydead
+      - alert: HookRelayWorkerCrashLoop
+        expr: changes(process_start_time_seconds{job=~"hookrelay-(consumer|publisher|scheduler)"}[10m]) > 3
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: A HookRelay worker is repeatedly restarting
+          runbook: docs/docs/operations.md#35-postgresql-outage--failover
+      - alert: HookRelayDatabaseConnectionsHigh
+        expr: |
+          pg_stat_database_numbackends{datname="hookrelay"} /
+          pg_settings_max_connections > 0.90
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: PostgreSQL connection usage is above 90 percent
+          runbook: docs/docs/operations.md#35-postgresql-outage--failover
+      - alert: HookRelayBrokerUnavailable
+        expr: up{job=~"hookrelay-(consumer|publisher)"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: A broker-dependent HookRelay process is unavailable
+          runbook: docs/docs/operations.md#34-rabbitmq-outage
+      - alert: HookRelayApiErrorSpike
+        expr: |
+          sum(rate(hookrelay_http_request_duration_seconds_count{status_class="5xx"}[5m])) /
+          clamp_min(sum(rate(hookrelay_http_request_duration_seconds_count[5m])), 1) > 0.02
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: API 5xx rate is above 2 percent
+          runbook: docs/docs/operations.md#35-postgresql-outage--failover
+      - alert: HookRelayLeaseLost
+        expr: increase(hookrelay_lease_lost_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warn
+        annotations:
+          summary: Worker completions are losing their delivery leases
+          runbook: docs/docs/operations.md#32-deliveries-stuck-in-processing

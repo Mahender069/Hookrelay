@@ -2,6 +2,10 @@
 
 Built incrementally — add metrics as each phase lands, finish dashboards and alerts in Phase 7.
 
+Phase 7 ships the registry at `GET /metrics`, worker registries on their
+configured `METRICS_PORT`, Prometheus rules in `infra/prometheus/`, and the
+provisioned Grafana dashboard in `infra/grafana/dashboards/`.
+
 ---
 
 ## 1. Metrics (Prometheus, `prom-client`)
@@ -30,6 +34,10 @@ Gauges that need DB queries are computed by the scheduler process on its loop ti
 ---
 
 ## 2. Alerts
+
+The alert expressions are versioned in `infra/prometheus/alerts.yml`. Thresholds
+below are starting points; replace them only with values supported by a real
+load/resilience run recorded in `docs/capacity.md`.
 
 | Alert | Condition (starting point) | Severity |
 |---|---|---|
@@ -103,7 +111,11 @@ Tune thresholds after load testing (Phase 7) and record real numbers in `docs/ca
 
 - Multi-stage Dockerfiles per app; run as non-root; no `.env` baked into images.
 - Compose profile `full` runs api, consumer, publisher, scheduler, dashboard + infra.
-- Health endpoints: `/health` (liveness), `/ready` (DB/Redis/RabbitMQ reachable).
+- Health endpoints: `/health` and `/ready` report DB/Redis/RabbitMQ readiness; use
+  the HTTP status (`200`/`503`) for orchestration decisions.
 - Graceful shutdown on `SIGTERM` for every process (stop intake → finish in-flight → close connections).
 - Production network: worker egress denies private ranges and cloud metadata addresses (defence in depth for SSRF).
 - Run migrations as a one-off job before rolling out new app versions; keep migrations backward-compatible for one release.
+- `docker compose --profile full up --build` starts the production-shaped local
+  stack. The API and workers run as non-root containers; the dashboard is served
+  by nginx with SPA fallback.

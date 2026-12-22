@@ -1,11 +1,12 @@
 import { loadEnv } from '@hookrelay/config';
 import { createPrismaClient } from '@hookrelay/database';
-import { createLogger } from '@hookrelay/observability';
+import { createLogger, startMetricsServer } from '@hookrelay/observability';
 import { runScheduler } from './services/scheduler.service.js';
 
 const env = loadEnv();
 const prisma = createPrismaClient(env.DATABASE_URL);
 const logger = createLogger({ level: env.LOG_LEVEL, name: 'delivery-scheduler' });
+const metricsServer = startMetricsServer(env.METRICS_PORT);
 const controller = new AbortController();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -23,6 +24,13 @@ void runScheduler(
     pollIntervalMs: env.SCHEDULER_POLL_INTERVAL_MS,
     leaseReaperIntervalMs: 10_000,
     pendingSweeperIntervalMs: 60_000,
+    cleanupIntervalMs: env.CLEANUP_INTERVAL_MS,
+    cleanup: {
+      batchSize: env.CLEANUP_BATCH_SIZE,
+      eventRetentionDays: env.EVENT_RETENTION_DAYS,
+      outboxRetentionDays: env.OUTBOX_RETENTION_DAYS,
+      auditLogRetentionDays: env.AUDIT_LOG_RETENTION_DAYS,
+    },
   },
   {
     onLoopResult: (loop, touched) => logger.info({ loop, touched }, 'scheduler loop completed'),
@@ -33,5 +41,6 @@ void runScheduler(
     process.exitCode = 1;
   })
   .finally(async () => {
+    metricsServer?.close();
     await prisma.$disconnect();
   });

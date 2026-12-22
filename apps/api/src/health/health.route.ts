@@ -14,7 +14,7 @@ export interface HealthChecker {
 export function createHealthRouter(checker: HealthChecker): Router {
   const router = Router();
 
-  router.get('/health', async (_req, res) => {
+  const readiness = async (_req: import('express').Request, res: import('express').Response) => {
     const [dbOk, redisOk, rabbitmqOk] = await Promise.all([
       checker.checkDb().catch(() => false),
       checker.checkRedis().catch(() => false),
@@ -32,7 +32,10 @@ export function createHealthRouter(checker: HealthChecker): Router {
       status: allHealthy ? 'ok' : 'degraded',
       checks,
     });
-  });
+  };
+
+  router.get('/health', readiness);
+  router.get('/ready', readiness);
 
   return router;
 }

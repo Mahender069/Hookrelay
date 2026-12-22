@@ -1,6 +1,7 @@
 import type { BulkReplayInput, DeliveryListQuery } from '@hookrelay/contracts';
 import { systemClock, type Clock } from '@hookrelay/core';
 import type { Prisma, PrismaClient } from '@hookrelay/database';
+import { appMetrics, type Metrics } from '@hookrelay/observability';
 import { AppError } from '../../errors/app-error.js';
 
 interface Cursor {
@@ -62,7 +63,7 @@ function toDto(row: {
 export class DeliveriesService {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly options: { defaultMaxAttempts?: number; clock?: Clock } = {},
+    private readonly options: { defaultMaxAttempts?: number; clock?: Clock; metrics?: Metrics } = {},
   ) {}
 
   private now(): Date {
@@ -250,6 +251,7 @@ export class DeliveriesService {
       if (changed.count !== 1) {
         throw new AppError('STATE_CONFLICT', 409, 'Delivery state changed before cancellation');
       }
+      (this.options.metrics ?? appMetrics).deliveries.inc({ status: 'cancelled' });
       await tx.auditLog.create({
         data: {
           organizationId,

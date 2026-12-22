@@ -14,6 +14,7 @@ const envSchema = z
 
     // API
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(0),
     DASHBOARD_ORIGIN: z.string().url().default('http://localhost:3000'),
     SESSION_COOKIE_NAME: z.string().min(1).default('hr_session'),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
@@ -53,6 +54,11 @@ const envSchema = z
     SCHEDULER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
     SCHEDULER_BATCH_SIZE: z.coerce.number().int().positive().default(100),
     PENDING_SWEEP_AFTER_SECS: z.coerce.number().int().positive().default(300),
+    CLEANUP_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
+    CLEANUP_BATCH_SIZE: z.coerce.number().int().positive().max(10_000).default(1_000),
+    EVENT_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    OUTBOX_RETENTION_DAYS: z.coerce.number().int().positive().default(3),
+    AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
 
     // SSRF
     SSRF_ALLOW_PRIVATE: booleanStringSchema,

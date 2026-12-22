@@ -4,7 +4,9 @@ Reliable webhook delivery infrastructure: durable event ingestion, asynchronous 
 
 **Guarantee:** at-least-once delivery attempts with stable event/delivery IDs. Receivers must be idempotent.
 
-> Fill in sections marked _TODO_ as phases complete.
+The user-facing setup and operations guide lives in the repository root
+[`README.md`](../README.md). This folder contains the detailed architecture,
+API, security, testing, delivery-engine, and operations references.
 
 ## Architecture in one picture
 

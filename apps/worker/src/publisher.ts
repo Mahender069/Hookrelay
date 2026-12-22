@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ChannelModel, ConfirmChannel } from 'amqplib';
 import { loadEnv } from '@hookrelay/config';
 import { createPrismaClient } from '@hookrelay/database';
-import { createLogger } from '@hookrelay/observability';
+import { createLogger, startMetricsServer } from '@hookrelay/observability';
 import { assertDeliveryTopology } from './queues/topology.js';
 import { connectRabbit } from './queues/connection.js';
 import { publishOutboxBatch } from './services/outbox.service.js';
@@ -10,6 +10,7 @@ import { publishOutboxBatch } from './services/outbox.service.js';
 const env = loadEnv();
 const prisma = createPrismaClient(env.DATABASE_URL);
 const logger = createLogger({ level: env.LOG_LEVEL, name: 'outbox-publisher' });
+const metricsServer = startMetricsServer(env.METRICS_PORT);
 
 export async function runPublisher(signal: AbortSignal): Promise<void> {
   let reconnectDelayMs = 1000;
@@ -58,5 +59,6 @@ void runPublisher(controller.signal)
     process.exitCode = 1;
   })
   .finally(async () => {
+    metricsServer?.close();
     await prisma.$disconnect();
   });

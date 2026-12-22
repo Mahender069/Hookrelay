@@ -67,6 +67,30 @@ describe('apps/api createApp & middleware', () => {
     });
   });
 
+  it('serves Prometheus metrics and a dependency-aware readiness endpoint', async () => {
+    const app = createApp({
+      env: testEnv,
+      logger: silentLogger,
+      prisma: {} as PrismaClient,
+      redis: {} as Redis,
+      healthChecker: {
+        checkDb: async () => true,
+        checkRedis: async () => true,
+        checkRabbitmq: async () => true,
+      },
+    });
+
+    const [metrics, ready] = await Promise.all([
+      request(app).get('/metrics'),
+      request(app).get('/ready'),
+    ]);
+    expect(metrics.status).toBe(200);
+    expect(metrics.headers['content-type']).toContain('text/plain');
+    expect(metrics.text).toContain('hookrelay_http_request_duration_seconds');
+    expect(ready.status).toBe(200);
+    expect(ready.body.status).toBe('ok');
+  });
+
   it('maps unknown routes to 404 NOT_FOUND with request_id', async () => {
     const app = createApp({
       env: testEnv,

@@ -7,7 +7,7 @@
     "dev:publisher": "tsx watch src/publisher.ts",
     "dev:consumer": "tsx watch src/consumer.ts",
     "dev:scheduler": "tsx watch src/scheduler.ts",
-    "build": "tsup src/publisher.ts src/consumer.ts src/scheduler.ts --format esm --out-dir dist",
+    "build": "tsup --config tsup.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -9,6 +9,7 @@ import {
   type Rng,
 } from '@hookrelay/core';
 import { Prisma, type PrismaClient } from '@hookrelay/database';
+import { appMetrics, type Metrics } from '@hookrelay/observability';
 import type { DnsResolver } from '@hookrelay/core';
 import { sendWebhook, type HttpAttemptResult } from './http-delivery.service.js';
 
@@ -37,6 +38,7 @@ export class DeliveryService {
     private readonly resolveDns?: DnsResolver,
     private readonly clock: Clock = systemClock,
     private readonly random: Rng = systemRng,
+    private readonly metrics: Metrics = appMetrics,
   ) {}
 
   async process(deliveryId: string): Promise<boolean> {
@@ -79,6 +81,7 @@ export class DeliveryService {
       });
       if (result.count !== 1)
         throw new Error('Delivery lease lost while cancelling disabled endpoint');
+      this.metrics.deliveries.inc({ status: 'cancelled' });
       return true;
     }
 
@@ -144,7 +147,8 @@ export class DeliveryService {
   }
 
   async completeAttempt(input: CompleteAttemptInput): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    try {
+      await this.prisma.$transaction(async (tx) => {
       await tx.deliveryAttempt.create({
         data: {
           deliveryId: input.deliveryId,
@@ -188,6 +192,23 @@ export class DeliveryService {
         },
       });
       if (updated.count !== 1) throw new Error('Delivery lease lost before attempt completion');
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('lease lost')) {
+        this.metrics.leaseLost.inc();
+      }
+      throw error;
+    }
+    this.metrics.deliveryAttempts.inc({
+      outcome: input.result.outcome,
+      error_code: input.result.errorCode ?? 'none',
     });
+    this.metrics.deliveryDuration.observe(
+      { outcome: input.result.outcome },
+      input.result.durationMs / 1_000,
+    );
+    if (input.decision.status === 'SUCCEEDED' || input.decision.status === 'FAILED') {
+      this.metrics.deliveries.inc({ status: input.decision.status.toLowerCase() });
+    }
   }
 }
