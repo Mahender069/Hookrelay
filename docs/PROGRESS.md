@@ -3,8 +3,8 @@
 > The agent reads this at the start of every session and updates it at the end of every task.
 > Keep it short and current. History lives in git.
 
-**Current phase:** Phase 5 — Reliability (complete; ready for Phase 6)
-**Current branch:** `phase-5-reliability`
+**Current phase:** Phase 6 — Dashboard (complete; ready for Phase 7)
+**Current branch:** `phase-6-dashboard`
 **Last updated:** 2026-12-22
 
 ---
@@ -17,7 +17,7 @@
 - [x] **Phase 3** — Event ingestion (transactional outbox)
 - [x] **Phase 4** — Queue & first delivery
 - [x] **Phase 5** — Reliability (retries, recovery, replay)
-- [ ] **Phase 6** — Dashboard
+- [x] **Phase 6** — Dashboard
 - [ ] **Phase 7** — Production-minded hardening
 
 ## In progress
@@ -26,6 +26,7 @@ _(none)_
 
 ## Done recently
 - Implemented Phase 5 reliability: pure retry classification/backoff/Retry-After policy and delivery transitions; injected worker clock/RNG; retry-aware attempt completion; DB-backed due-retry scheduler, lease reaper with synthetic `LEASE_EXPIRED` attempts, and stale-PENDING sweeper; replay/cancel and capped bulk replay with audit logs; receiver simulator routes; and unit plus database-backed failure-injection coverage
+- Implemented Phase 6 dashboard: documented and implemented tenant-scoped analytics overview/timeseries APIs, replaced the initialized `apps/web` scaffold with a Vite/React dashboard, added cookie-authenticated organization switching, endpoint/event/delivery/API-key screens, local timestamp display, bounded JSON viewing, confirmation dialogs, one-time secret reveals, dashboard unit tests, and analytics integration coverage
 - Implemented Phase 4 delivery: RabbitMQ quorum/DLX topology, confirm-based outbox publisher with stale-claim recovery, validated delivery messages, guarded consumer claims and completions, signed SSRF-safe HTTP with bounded response excerpts, append-only attempts before ack, receiver simulator, and tenant-scoped delivery/attempt read APIs; verification passed with 82 unit tests, 21 integration tests, lint, typecheck, and build
 
 - Implemented Phase 3 event ingestion: canonical JSON/SHA-256 request hashing, event contracts, API-key authenticated `POST /events`, fail-open Redis token-bucket limiter, transactional event/delivery/outbox writes, idempotency conflict handling, tenant-scoped event list/detail APIs, and integration coverage for concurrency, fan-out, inactive endpoints, payload limits, and tenant isolation
@@ -36,7 +37,8 @@ _(none)_
 
 ## Decisions made this session
 
-_(also add to docs/decisions.md if it changes the design)_
+- Analytics ranges default to the previous 24 hours; timeseries responses are bounded to 1,000 buckets and event counts remain organization-wide when an endpoint filter is supplied.
+- The dashboard uses the documented API envelopes and keeps one-time signing secrets/API keys in modal state only; it never stores or refetches revealed values.
 
 ## Assumptions the human should confirm
 
@@ -48,7 +50,7 @@ _(things intentionally postponed, with the phase they belong to)_
 
 ## Next session start here
 
-Implement Phase 6 dashboard routes and screens; use `docs/docs/phases.md` for the phase-specific read list and acceptance criteria.
+Implement Phase 7 production-minded hardening; use `docs/docs/phases.md` and the operations/security docs for the phase-specific read list and acceptance criteria.
 
 ---
 
@@ -69,7 +71,7 @@ Implement Phase 6 dashboard routes and screens; use `docs/docs/phases.md` for th
 - [ ] Outgoing webhooks signed
 - [ ] SSRF protections tested
 - [ ] Tenant isolation covered by integration tests
-- [ ] Dashboard exposes events, endpoints, deliveries, attempts, analytics
+- [x] Dashboard exposes events, endpoints, deliveries, attempts, analytics
 - [ ] Logs and metrics make failures diagnosable
 - [ ] Docker Compose starts the complete local stack
 - [ ] README explains setup, architecture, API usage, and failure demo

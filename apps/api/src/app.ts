@@ -34,6 +34,9 @@ import { EventsService } from './modules/events/events.service.js';
 import { OrganizationsController } from './modules/organizations/organizations.controller.js';
 import { createOrganizationsRouter } from './modules/organizations/organizations.routes.js';
 import { OrganizationsService } from './modules/organizations/organizations.service.js';
+import { AnalyticsController } from './modules/analytics/analytics.controller.js';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
+import { AnalyticsService } from './modules/analytics/analytics.service.js';
 
 export interface AppDeps {
   env: Env;
@@ -89,6 +92,7 @@ export function createApp(deps: AppDeps): Express {
     deliveriesService,
   );
   const deliveriesController = new DeliveriesController(deliveriesService);
+  const analyticsController = new AnalyticsController(new AnalyticsService(deps.prisma));
 
   app.use('/api/v1', createAuthRouter(authController, authenticateSession, authRateLimiter));
   app.use(
@@ -114,6 +118,7 @@ export function createApp(deps: AppDeps): Express {
       csrfCheck,
     ),
   );
+  app.use('/api/v1', createAnalyticsRouter(analyticsController, authenticateSession, requireMembership));
   app.use(
     '/api/v1/api-keys',
     createApiKeysRouter(apiKeysController, authenticateSession, requireMembership),
