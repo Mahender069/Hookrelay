@@ -219,12 +219,84 @@ Key format: `hr_live_` + 8-char lookup prefix + `_` + 32 random bytes base64url.
 
 ## 8. Analytics
 
-| Route | Query | Returns |
-|---|---|---|
-| GET `/analytics/overview` | `from`, `to` (default last 24h) | events received; deliveries succeeded / failed / pending+retrying; success rate; avg + p95 delivery latency; 10 most recent failures |
-| GET `/analytics/timeseries` | `from`, `to`, `bucket=minute\|hour\|day`, optional `endpoint_id` | buckets with counts per outcome, via `date_trunc` |
+Analytics routes require a session and active-organization membership. `from` and `to`
+are ISO-8601 timestamps; omitted values default to the last 24 hours. All timestamps
+in responses are ISO-8601 UTC.
 
-Cap range × bucket so a request can't return more than ~1,000 buckets (`VALIDATION_ERROR` otherwise). Customer metrics here are different from platform metrics in Prometheus — don't mix them.
+| Method | Route | Query | Purpose |
+|---|---|---|---|
+| GET | `/analytics/overview` | `from?`, `to?` | Summary counts, success/latency metrics, and the 10 most recent failures |
+| GET | `/analytics/timeseries` | `from?`, `to?`, `bucket=minute\|hour\|day`, `endpoint_id?` | Time buckets with event and delivery outcome counts |
+
+### `GET /analytics/overview`
+
+```json
+{
+  "data": {
+    "from": "2026-12-21T00:00:00.000Z",
+    "to": "2026-12-22T00:00:00.000Z",
+    "events_received": 120,
+    "deliveries": {
+      "succeeded": 110,
+      "failed": 4,
+      "pending": 2,
+      "processing": 1,
+      "retry_wait": 2,
+      "cancelled": 1
+    },
+    "success_rate": 0.9167,
+    "avg_delivery_latency_ms": 842,
+    "p95_delivery_latency_ms": 2140,
+    "recent_failures": [
+      {
+        "delivery_id": "dlv_01J...",
+        "event_id": "evt_01J...",
+        "endpoint_id": "uuid",
+        "attempt_number": 3,
+        "response_status_code": 500,
+        "error_code": "HTTP_500",
+        "error_message": "Endpoint returned HTTP 500",
+        "failed_at": "2026-12-21T23:58:10.000Z"
+      }
+    ]
+  }
+}
+```
+
+`success_rate` is succeeded deliveries divided by all terminal deliveries in the
+window (`succeeded + failed`), or `null` when there are no terminal deliveries.
+Latency metrics use completed HTTP attempts in the window and are `null` when no
+completed attempts exist. `recent_failures` is capped at 10 and is ordered newest first.
+
+### `GET /analytics/timeseries`
+
+```json
+{
+  "data": {
+    "from": "2026-12-21T00:00:00.000Z",
+    "to": "2026-12-22T00:00:00.000Z",
+    "bucket": "hour",
+    "series": [
+      {
+        "bucket_start": "2026-12-21T23:00:00.000Z",
+        "events_received": 12,
+        "succeeded": 10,
+        "failed": 1,
+        "pending": 1,
+        "processing": 0,
+        "retry_wait": 0,
+        "cancelled": 0
+      }
+    ]
+  }
+}
+```
+
+The range × bucket combination is capped at approximately 1,000 buckets and returns
+`VALIDATION_ERROR` when it exceeds that limit. `endpoint_id`, when supplied, filters
+delivery counts to that endpoint while event counts remain organization-wide.
+
+Customer metrics here are different from platform metrics in Prometheus — don't mix them.
 
 ---
 
