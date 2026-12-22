@@ -14,6 +14,9 @@ export {
 export { newPublicId, type PublicIdPrefix } from './ids.js';
 export { canonicalJson, sha256 } from './canonical-json.js';
 export { signPayload, verifySignature } from './signing.js';
+export * from './retry-policy.js';
+export * from './delivery-state.js';
+export { systemClock, systemRng, type Clock, type Rng } from './clock.js';
 export {
   extractApiKeyPrefix,
   generateApiKey,

@@ -1,4 +1,5 @@
-import type { DeliveryListQuery } from '@hookrelay/contracts';
+import type { BulkReplayInput, DeliveryListQuery } from '@hookrelay/contracts';
+import { systemClock, type Clock } from '@hookrelay/core';
 import type { Prisma, PrismaClient } from '@hookrelay/database';
 import { AppError } from '../../errors/app-error.js';
 
@@ -59,7 +60,39 @@ function toDto(row: {
 }
 
 export class DeliveriesService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly options: { defaultMaxAttempts?: number; clock?: Clock } = {},
+  ) {}
+
+  private now(): Date {
+    return this.options.clock?.now() ?? systemClock.now();
+  }
+
+  private async getForMutation(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    publicId: string,
+  ) {
+    const row = await tx.delivery.findFirst({
+      where: { organizationId, publicId },
+      include: { event: { select: { publicId: true } } },
+    });
+    if (!row) throw new AppError('NOT_FOUND', 404, 'Delivery not found');
+    return row;
+  }
+
+  private replayOutboxData(deliveryId: string, organizationId: string, at: Date) {
+    return {
+      organizationId,
+      aggregateType: 'DELIVERY',
+      aggregateId: deliveryId,
+      messageType: 'DELIVERY_REQUESTED',
+      payload: { delivery_id: deliveryId },
+      availableAt: at,
+      createdAt: at,
+    } as const;
+  }
 
   async list(organizationId: string, query: DeliveryListQuery) {
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
@@ -133,5 +166,160 @@ export class DeliveriesService {
       response_body_excerpt: row.responseBodyExcerpt,
       request_url: row.requestUrl,
     }));
+  }
+
+  async replay(organizationId: string, publicId: string, actorUserId: string) {
+    const now = this.now();
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.getForMutation(tx, organizationId, publicId);
+      if (current.status !== 'FAILED' && current.status !== 'CANCELLED') {
+        throw new AppError(
+          'STATE_CONFLICT',
+          409,
+          'Only failed or cancelled deliveries can be replayed',
+        );
+      }
+      const maxAttempts = Math.min(
+        100,
+        current.attemptCount + (this.options.defaultMaxAttempts ?? 8),
+      );
+      const changed = await tx.delivery.updateMany({
+        where: {
+          id: current.id,
+          organizationId,
+          status: { in: ['FAILED', 'CANCELLED'] },
+        },
+        data: {
+          status: 'PENDING',
+          maxAttempts,
+          replayCount: { increment: 1 },
+          nextAttemptAt: null,
+          failedAt: null,
+          lockedAt: null,
+          lockedBy: null,
+          leaseExpiresAt: null,
+          updatedAt: now,
+        },
+      });
+      if (changed.count !== 1) {
+        throw new AppError('STATE_CONFLICT', 409, 'Delivery state changed before replay');
+      }
+      await tx.outboxMessage.create({
+        data: this.replayOutboxData(current.id, organizationId, now),
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId,
+          action: 'delivery.replay',
+          targetType: 'DELIVERY',
+          targetId: publicId,
+          metadata: {
+            previous_status: current.status,
+            replay_count: current.replayCount + 1,
+          },
+        },
+      });
+      const updated = await tx.delivery.findFirstOrThrow({
+        where: { id: current.id, organizationId },
+        include: { event: { select: { publicId: true } } },
+      });
+      return toDto(updated);
+    });
+  }
+
+  async cancel(organizationId: string, publicId: string, actorUserId: string) {
+    const now = this.now();
+    return this.prisma.$transaction(async (tx) => {
+      const current = await this.getForMutation(tx, organizationId, publicId);
+      if (current.status !== 'PENDING' && current.status !== 'RETRY_WAIT') {
+        throw new AppError(
+          'STATE_CONFLICT',
+          409,
+          'Only pending or retrying deliveries can be cancelled',
+        );
+      }
+      const changed = await tx.delivery.updateMany({
+        where: {
+          id: current.id,
+          organizationId,
+          status: { in: ['PENDING', 'RETRY_WAIT'] },
+        },
+        data: { status: 'CANCELLED', nextAttemptAt: null, updatedAt: now },
+      });
+      if (changed.count !== 1) {
+        throw new AppError('STATE_CONFLICT', 409, 'Delivery state changed before cancellation');
+      }
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId,
+          action: 'delivery.cancel',
+          targetType: 'DELIVERY',
+          targetId: publicId,
+          metadata: { previous_status: current.status },
+        },
+      });
+      const updated = await tx.delivery.findFirstOrThrow({
+        where: { id: current.id, organizationId },
+        include: { event: { select: { publicId: true } } },
+      });
+      return toDto(updated);
+    });
+  }
+
+  async replayFailedForEndpoint(
+    organizationId: string,
+    endpointId: string,
+    actorUserId: string,
+    input: BulkReplayInput,
+  ): Promise<{ count: number }> {
+    const now = this.now();
+    const limit = Math.min(100, input.limit);
+    return this.prisma.$transaction(async (tx) => {
+      const endpoint = await tx.endpoint.findFirst({
+        where: { id: endpointId, organizationId },
+        select: { id: true },
+      });
+      if (!endpoint) throw new AppError('NOT_FOUND', 404, 'Endpoint not found');
+      const rows = await tx.delivery.findMany({
+        where: { organizationId, endpointId, status: 'FAILED' },
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+        take: limit,
+        select: { id: true, attemptCount: true },
+      });
+      let count = 0;
+      for (const row of rows) {
+        const changed = await tx.delivery.updateMany({
+          where: { id: row.id, organizationId, status: 'FAILED' },
+          data: {
+            status: 'PENDING',
+            maxAttempts: Math.min(100, row.attemptCount + (this.options.defaultMaxAttempts ?? 8)),
+            replayCount: { increment: 1 },
+            nextAttemptAt: null,
+            failedAt: null,
+            updatedAt: now,
+          },
+        });
+        if (changed.count !== 1) continue;
+        await tx.outboxMessage.create({
+          data: this.replayOutboxData(row.id, organizationId, now),
+        });
+        count += 1;
+      }
+      if (count > 0) {
+        await tx.auditLog.create({
+          data: {
+            organizationId,
+            actorUserId,
+            action: 'delivery.replay',
+            targetType: 'ENDPOINT',
+            targetId: endpointId,
+            metadata: { count, previous_status: 'FAILED' },
+          },
+        });
+      }
+      return { count };
+    });
   }
 }

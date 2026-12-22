@@ -26,4 +26,32 @@ export class DeliveriesController {
     );
     res.status(200).json({ data });
   };
+
+  replay = async (req: Request, res: Response): Promise<void> => {
+    const data = await this.service.replay(
+      res.locals.organizationId as string,
+      req.params.deliveryId as string,
+      res.locals.userId as string,
+    );
+    res.status(202).json({ data });
+  };
+
+  cancel = async (req: Request, res: Response): Promise<void> => {
+    const data = await this.service.cancel(
+      res.locals.organizationId as string,
+      req.params.deliveryId as string,
+      res.locals.userId as string,
+    );
+    res.status(200).json({ data });
+  };
+
+  replayFailedForEndpoint = async (req: Request, res: Response): Promise<void> => {
+    const data = await this.service.replayFailedForEndpoint(
+      res.locals.organizationId as string,
+      req.params.endpointId as string,
+      res.locals.userId as string,
+      req.body as { limit: number },
+    );
+    res.status(202).json({ data });
+  };
 }

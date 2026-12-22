@@ -14,6 +14,7 @@ export function createDeliveriesRouter(
 ): Router {
   const router = Router();
   const viewer = requireMembership('VIEWER');
+  const developer = requireMembership('DEVELOPER');
   router.get(
     '/deliveries',
     authenticateSession,
@@ -34,6 +35,20 @@ export function createDeliveriesRouter(
     viewer,
     validate({ params: deliveryIdParamSchema }),
     controller.attempts,
+  );
+  router.post(
+    '/deliveries/:deliveryId/replay',
+    authenticateSession,
+    developer,
+    validate({ params: deliveryIdParamSchema }),
+    controller.replay,
+  );
+  router.post(
+    '/deliveries/:deliveryId/cancel',
+    authenticateSession,
+    developer,
+    validate({ params: deliveryIdParamSchema }),
+    controller.cancel,
   );
   return router;
 }

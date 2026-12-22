@@ -1,13 +1,32 @@
 import type { Env } from '@hookrelay/config';
-import { decryptSecret, signPayload } from '@hookrelay/core';
+import {
+  decideNext,
+  decryptSecret,
+  signPayload,
+  systemClock,
+  systemRng,
+  type Clock,
+  type Rng,
+} from '@hookrelay/core';
 import { Prisma, type PrismaClient } from '@hookrelay/database';
 import type { DnsResolver } from '@hookrelay/core';
-import { sendWebhook } from './http-delivery.service.js';
+import { sendWebhook, type HttpAttemptResult } from './http-delivery.service.js';
 
 interface ClaimedDelivery {
   id: string;
   organizationId: string;
   attemptCount: number;
+}
+
+interface CompleteAttemptInput {
+  deliveryId: string;
+  organizationId: string;
+  attemptCount: number;
+  result: HttpAttemptResult;
+  requestHeaders: Record<string, string>;
+  startedAt: Date;
+  finishedAt: Date;
+  decision: ReturnType<typeof decideNext>;
 }
 
 export class DeliveryService {
@@ -16,17 +35,21 @@ export class DeliveryService {
     private readonly env: Env,
     private readonly workerId: string,
     private readonly resolveDns?: DnsResolver,
+    private readonly clock: Clock = systemClock,
+    private readonly random: Rng = systemRng,
   ) {}
 
   async process(deliveryId: string): Promise<boolean> {
     const leaseSeconds = Math.ceil(
       (this.env.MAX_ENDPOINT_TIMEOUT_MS + this.env.DELIVERY_LEASE_SLACK_MS) / 1000,
     );
+    const claimedAt = this.clock.now();
+    const leaseExpiresAt = new Date(claimedAt.getTime() + leaseSeconds * 1_000);
     const claimed = await this.prisma.$queryRaw<ClaimedDelivery[]>`
       UPDATE deliveries
-      SET status = 'PROCESSING', attempt_count = attempt_count + 1, locked_at = now(),
-          locked_by = ${this.workerId}, lease_expires_at = now() + make_interval(secs => ${leaseSeconds}),
-          next_attempt_at = NULL, updated_at = now()
+      SET status = 'PROCESSING', attempt_count = attempt_count + 1, locked_at = ${claimedAt},
+          locked_by = ${this.workerId}, lease_expires_at = ${leaseExpiresAt},
+          next_attempt_at = NULL, updated_at = ${claimedAt}
       WHERE id = ${deliveryId}::uuid AND status = 'PENDING'
       RETURNING id, organization_id AS "organizationId", attempt_count AS "attemptCount"
     `;
@@ -46,14 +69,20 @@ export class DeliveryService {
           status: 'PROCESSING',
           lockedBy: this.workerId,
         },
-        data: { status: 'CANCELLED', lockedAt: null, lockedBy: null, leaseExpiresAt: null },
+        data: {
+          status: 'CANCELLED',
+          lockedAt: null,
+          lockedBy: null,
+          leaseExpiresAt: null,
+          updatedAt: this.clock.now(),
+        },
       });
       if (result.count !== 1)
         throw new Error('Delivery lease lost while cancelling disabled endpoint');
       return true;
     }
 
-    const startedAt = new Date();
+    const startedAt = this.clock.now();
     const signingSecret = decryptSecret(
       context.endpoint.signingSecretCiphertext,
       this.env.ENDPOINT_SECRET_ENCRYPTION_KEY,
@@ -65,7 +94,7 @@ export class DeliveryService {
       created_at: context.event.createdAt.toISOString(),
       data: eventPayload.data,
     });
-    const timestamp = Math.floor(Date.now() / 1000);
+    const timestamp = Math.floor(startedAt.getTime() / 1000);
     const requestHeaders = {
       'content-type': 'application/json',
       'user-agent': 'HookRelay/1.0',
@@ -83,52 +112,82 @@ export class DeliveryService {
       allowPrivate: this.env.SSRF_ALLOW_PRIVATE,
       responseExcerptMaxBytes: this.env.RESPONSE_EXCERPT_MAX_BYTES,
       resolveDns: this.resolveDns,
+      clock: this.clock,
     });
-    const finishedAt = new Date();
-    const finalStatus = result.outcome === 'SUCCEEDED' ? 'SUCCEEDED' : 'FAILED';
+    const finishedAt = this.clock.now();
+    const decision = decideNext({
+      outcome: result.outcome,
+      statusCode: result.statusCode ?? undefined,
+      errorCode: result.errorCode,
+      retryAfter: result.responseHeaders['retry-after'],
+      attemptCount: delivery.attemptCount,
+      maxAttempts: context.maxAttempts,
+      now: finishedAt,
+      random: this.random,
+      config: {
+        baseDelayMs: this.env.RETRY_BASE_DELAY_MS,
+        maxDelayMs: this.env.RETRY_MAX_DELAY_MS,
+      },
+    });
 
+    await this.completeAttempt({
+      deliveryId: context.id,
+      organizationId: context.organizationId,
+      attemptCount: delivery.attemptCount,
+      result,
+      requestHeaders,
+      startedAt,
+      finishedAt,
+      decision,
+    });
+    return true;
+  }
+
+  async completeAttempt(input: CompleteAttemptInput): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await tx.deliveryAttempt.create({
         data: {
-          deliveryId: context.id,
-          attemptNumber: delivery.attemptCount,
-          requestUrl: result.requestUrl,
+          deliveryId: input.deliveryId,
+          attemptNumber: input.attemptCount,
+          requestUrl: input.result.requestUrl,
           requestHeaders: {
-            'content-type': requestHeaders['content-type'],
-            'user-agent': requestHeaders['user-agent'],
-            'x-hookrelay-event-id': context.event.publicId,
-            'x-hookrelay-delivery-id': context.publicId,
-            'x-hookrelay-attempt': requestHeaders['x-hookrelay-attempt'],
+            'content-type': input.requestHeaders['content-type'],
+            'user-agent': input.requestHeaders['user-agent'],
+            'x-hookrelay-event-id': input.requestHeaders['x-hookrelay-event-id'],
+            'x-hookrelay-delivery-id': input.requestHeaders['x-hookrelay-delivery-id'],
+            'x-hookrelay-attempt': input.requestHeaders['x-hookrelay-attempt'],
           },
-          responseStatusCode: result.statusCode,
-          responseHeaders: result.responseHeaders as Prisma.InputJsonObject,
-          responseBodyExcerpt: result.responseBodyExcerpt,
-          errorCode: result.errorCode,
-          errorMessage: result.errorMessage,
-          durationMs: result.durationMs,
-          outcome: result.outcome,
-          startedAt,
-          finishedAt,
+          responseStatusCode: input.result.statusCode,
+          responseHeaders: input.result.responseHeaders as Prisma.InputJsonObject,
+          responseBodyExcerpt: input.result.responseBodyExcerpt,
+          errorCode: input.result.errorCode,
+          errorMessage: input.result.errorMessage,
+          durationMs: input.result.durationMs,
+          outcome: input.result.outcome,
+          startedAt: input.startedAt,
+          finishedAt: input.finishedAt,
         },
       });
       const updated = await tx.delivery.updateMany({
         where: {
-          id: context.id,
-          organizationId: context.organizationId,
+          id: input.deliveryId,
+          organizationId: input.organizationId,
           status: 'PROCESSING',
           lockedBy: this.workerId,
         },
         data: {
-          status: finalStatus,
-          lastAttemptAt: finishedAt,
-          ...(finalStatus === 'SUCCEEDED' ? { succeededAt: finishedAt } : { failedAt: finishedAt }),
+          status: input.decision.status,
+          lastAttemptAt: input.finishedAt,
+          nextAttemptAt: input.decision.nextAttemptAt,
+          ...(input.decision.status === 'SUCCEEDED' ? { succeededAt: input.finishedAt } : {}),
+          ...(input.decision.status === 'FAILED' ? { failedAt: input.finishedAt } : {}),
           lockedAt: null,
           lockedBy: null,
           leaseExpiresAt: null,
+          updatedAt: input.finishedAt,
         },
       });
       if (updated.count !== 1) throw new Error('Delivery lease lost before attempt completion');
     });
-    return true;
   }
 }

@@ -6,7 +6,8 @@
   "scripts": {
     "dev:publisher": "tsx watch src/publisher.ts",
     "dev:consumer": "tsx watch src/consumer.ts",
-    "build": "tsup src/publisher.ts src/consumer.ts --format esm --out-dir dist",
+    "dev:scheduler": "tsx watch src/scheduler.ts",
+    "build": "tsup src/publisher.ts src/consumer.ts src/scheduler.ts --format esm --out-dir dist",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

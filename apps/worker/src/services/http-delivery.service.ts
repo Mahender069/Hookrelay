@@ -1,7 +1,13 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { Agent, request } from 'undici';
-import { isBlockedIp, validateEndpointUrl, type DnsResolver } from '@hookrelay/core';
+import {
+  isBlockedIp,
+  systemClock,
+  validateEndpointUrl,
+  type Clock,
+  type DnsResolver,
+} from '@hookrelay/core';
 
 const RESPONSE_HEADER_ALLOWLIST = new Set([
   'content-type',
@@ -31,6 +37,7 @@ export interface HttpDeliveryOptions {
   allowPrivate: boolean;
   responseExcerptMaxBytes: number;
   resolveDns?: DnsResolver;
+  clock?: Clock;
 }
 
 function headerMap(headers: Record<string, string | string[] | undefined>): Record<string, string> {
@@ -70,6 +77,20 @@ function safeError(error: unknown): {
     return {
       code: code === 'ENOTFOUND' ? 'DNS_NOT_FOUND' : 'DNS_TEMP',
       message: 'Endpoint hostname could not be resolved',
+      outcome: 'RETRYABLE_FAILURE',
+    };
+  }
+  if (code === 'ECONNREFUSED') {
+    return {
+      code: 'CONNECTION_REFUSED',
+      message: 'Endpoint refused the connection',
+      outcome: 'RETRYABLE_FAILURE',
+    };
+  }
+  if (code === 'ECONNRESET') {
+    return {
+      code: 'CONNECTION_RESET',
+      message: 'Endpoint reset the connection',
       outcome: 'RETRYABLE_FAILURE',
     };
   }
@@ -115,7 +136,8 @@ async function readExcerpt(
 }
 
 export async function sendWebhook(options: HttpDeliveryOptions): Promise<HttpAttemptResult> {
-  const startedAt = Date.now();
+  const clock = options.clock ?? systemClock;
+  const startedAt = clock.now();
   let safeUrl = '[invalid-url]';
   let agent: Agent | undefined;
   try {
@@ -200,7 +222,7 @@ export async function sendWebhook(options: HttpDeliveryOptions): Promise<HttpAtt
       responseBodyExcerpt,
       errorCode,
       errorMessage: errorCode ? `Endpoint returned HTTP ${response.statusCode}` : null,
-      durationMs: Date.now() - startedAt,
+      durationMs: Math.max(0, clock.now().getTime() - startedAt.getTime()),
       outcome,
       requestUrl: safeUrl,
     };
@@ -212,7 +234,7 @@ export async function sendWebhook(options: HttpDeliveryOptions): Promise<HttpAtt
       responseBodyExcerpt: null,
       errorCode: classified.code,
       errorMessage: classified.message,
-      durationMs: Date.now() - startedAt,
+      durationMs: Math.max(0, clock.now().getTime() - startedAt.getTime()),
       outcome: classified.outcome,
       requestUrl: safeUrl,
     };

@@ -81,10 +81,14 @@ export function createApp(deps: AppDeps): Express {
     new OrganizationsService(deps.prisma),
   );
   const apiKeysController = new ApiKeysController(new ApiKeysService(deps.prisma, deps.env));
+  const deliveriesService = new DeliveriesService(deps.prisma, {
+    defaultMaxAttempts: deps.env.DEFAULT_MAX_ATTEMPTS,
+  });
   const endpointsController = new EndpointsController(
     new EndpointsService(deps.prisma, deps.env, deps.resolveDns ?? defaultDnsResolver),
+    deliveriesService,
   );
-  const deliveriesController = new DeliveriesController(new DeliveriesService(deps.prisma));
+  const deliveriesController = new DeliveriesController(deliveriesService);
 
   app.use('/api/v1', createAuthRouter(authController, authenticateSession, authRateLimiter));
   app.use(
