@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev:publisher": "tsx watch src/publisher.ts",
-    "dev:consumer": "tsx watch src/consumer.ts",
-    "dev:scheduler": "tsx watch src/scheduler.ts",
+    "dev:publisher": "node --env-file=../../.env --import=tsx/esm --watch src/publisher.ts",
+    "dev:consumer": "node --env-file=../../.env --import=tsx/esm --watch src/consumer.ts",
+    "dev:scheduler": "node --env-file=../../.env --import=tsx/esm --watch src/scheduler.ts",
     "build": "tsup --config tsup.config.ts",
     "typecheck": "tsc --noEmit"
   },
