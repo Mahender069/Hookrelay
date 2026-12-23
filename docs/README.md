@@ -62,6 +62,10 @@ export RECEIVER_SIM_SECRET="whsec_local-test"
 pnpm dev:receiver               # fake customer endpoint on :4100
 ```
 
+The local development `.env` template includes the receiver simulator secret;
+the explicit export above is only needed when starting the receiver outside the
+workspace scripts.
+
 The development retry profile uses an 8-attempt budget with a 5-second base delay,
 which is intentionally short for demos. For production, use a longer window such as
 `RETRY_BASE_DELAY_MS=30000`, `RETRY_MAX_DELAY_MS=3600000`, and

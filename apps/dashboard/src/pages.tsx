@@ -4,7 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { apiRequest, queryString } from './api/client';
 import { useAuth } from './auth';
 import { Page } from './components/layout';
-import { ConfirmButton, EmptyState, ErrorState, LoadingState, Modal, SecretModal, Time } from './components/ui';
+import { Button, ConfirmButton, EmptyState, ErrorState, Field, Input, LoadingState, Modal, SecretModal, Time } from './components/ui';
 import { safeJson, statusLabel } from './lib/format';
 import { revealSecret, type OneTimeSecret } from './lib/secret';
 import type {
@@ -38,10 +38,25 @@ export function LoginPage({ register = false }: { register?: boolean }) {
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['me'] }); navigate('/'); },
     onError: (value: unknown) => setError(value instanceof Error ? value.message : 'Unable to sign in'),
   });
-  return <div className="auth-page"><div className="auth-card"><div className="brand"><span className="brand-mark">↗</span> HookRelay</div><h1>{register ? 'Create your workspace' : 'Welcome back'}</h1><p className="muted">{register ? 'Start operating reliable webhooks in minutes.' : 'Sign in to manage your delivery system.'}</p><form onSubmit={(event) => { event.preventDefault(); setError(''); mutation.mutate(); }}>
-    {register && <><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Organization name<input required value={form.organization_name} onChange={(event) => setForm({ ...form, organization_name: event.target.value })} /></label></>}
-    <label>Email<input required type="email" autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label>Password<input required type="password" autoComplete={register ? 'new-password' : 'current-password'} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>{error && <div className="form-error">{error}</div>}<button className="button primary full" disabled={mutation.isPending}>{mutation.isPending ? 'Working…' : register ? 'Create account' : 'Sign in'}</button>
-  </form><p className="auth-switch">{register ? 'Already have an account?' : 'New to HookRelay?'} <Link to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create an account'}</Link></p></div></div>;
+  return <div className="auth-page"><div className="auth-layout">
+    <section className="auth-aside">
+      <div className="brand brand-inverse"><span className="brand-mark">↗</span> HookRelay</div>
+      <div className="auth-aside-copy"><span className="auth-kicker">WEBHOOK OPERATIONS</span><h2>Make every delivery count.</h2><p>Reliable event ingestion, safe retries, and clear delivery history for teams that ship quickly.</p></div>
+      <div className="auth-signal"><div className="signal-heading"><span className="signal-dot" /> System ready</div><div className="signal-row"><span>Delivery model</span><strong>At-least-once</strong></div><div className="signal-row"><span>Operational view</span><strong>Live analytics</strong></div></div>
+    </section>
+    <section className="auth-card">
+      <div className="auth-card-brand brand"><span className="brand-mark">↗</span> HookRelay</div>
+      <div className="auth-card-head"><span className="auth-overline">{register ? 'CREATE ACCOUNT' : 'WELCOME BACK'}</span><h1>{register ? 'Create your workspace' : 'Sign in to continue'}</h1><p>{register ? 'Set up your workspace and start monitoring deliveries.' : 'Access your delivery workspace.'}</p></div>
+      <form onSubmit={(event) => { event.preventDefault(); setError(''); mutation.mutate(); }}>
+        {register && <><Field label="Your name" htmlFor="name"><Input id="name" required autoComplete="name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Alex Morgan" /></Field><Field label="Organization" htmlFor="organization"><Input id="organization" required value={form.organization_name} onChange={(event) => setForm({ ...form, organization_name: event.target.value })} placeholder="Acme Inc." /></Field></>}
+        <Field label="Email address" htmlFor="email"><Input id="email" required type="email" autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="you@company.com" /></Field>
+        <Field label="Password" htmlFor="password"><Input id="password" required type="password" autoComplete={register ? 'new-password' : 'current-password'} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="Enter your password" /></Field>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <Button type="submit" className="ui-button-wide" disabled={mutation.isPending}>{mutation.isPending ? 'Please wait...' : register ? 'Create account' : 'Sign in'}<span aria-hidden="true">→</span></Button>
+      </form>
+      <p className="auth-switch">{register ? 'Already have an account?' : 'New to HookRelay?'} <Link to={register ? '/login' : '/register'}>{register ? 'Sign in' : 'Create an account'}</Link></p>
+    </section>
+  </div></div>;
 }
 
 export function OverviewPage() {
