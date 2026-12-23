@@ -6,7 +6,12 @@ import type { Redis } from 'ioredis';
 import type { Env } from '@hookrelay/config';
 import type { DnsResolver } from '@hookrelay/core';
 import type { PrismaClient } from '@hookrelay/database';
-import { requestIdMiddleware, type Logger } from '@hookrelay/observability';
+import {
+  createMetricsMiddleware,
+  metricsHandler,
+  requestIdMiddleware,
+  type Logger,
+} from '@hookrelay/observability';
 import { AppError } from './errors/app-error.js';
 import { createHealthRouter, type HealthChecker } from './health/health.route.js';
 import { createAuthenticateSession } from './middleware/authenticate-session.js';
@@ -67,9 +72,11 @@ export function createApp(deps: AppDeps): Express {
     }),
   );
   app.use(requestIdMiddleware);
+  app.use(createMetricsMiddleware());
   app.use(express.json({ limit: deps.env.MAX_EVENT_BYTES + 64 * 1024 }));
 
   app.use(createHealthRouter(deps.healthChecker));
+  app.get('/metrics', metricsHandler);
 
   const authenticateSession = createAuthenticateSession(deps.prisma, deps.env);
   const requireMembership = createRequireMembership(deps.prisma, deps.env);

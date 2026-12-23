@@ -6,6 +6,7 @@ import {
   runLeaseReaperOnce,
   runPendingSweeperOnce,
 } from '../../apps/worker/src/services/scheduler.service.js';
+import { runCleanupOnce } from '../../apps/worker/src/services/cleanup.service.js';
 import { resetDb, testPrisma } from './helpers/db.js';
 import { createOrgWithUser } from './helpers/factories.js';
 
@@ -116,5 +117,82 @@ describe('scheduler SQL recovery loops (integration)', () => {
     expect(updated.status).toBe('PENDING');
     expect(updated.updatedAt.getTime()).toBe(now.getTime());
     expect(await testPrisma.outboxMessage.count({ where: { aggregateId: delivery.id } })).toBe(1);
+  });
+
+  it('deletes expired sessions, idempotency keys, published outbox rows, audit logs, and old events in bounded cleanup batches', async () => {
+    const actor = await createOrgWithUser();
+    const now = new Date('2026-12-22T00:00:00.000Z');
+    const old = new Date('2025-01-01T00:00:00.000Z');
+    const event = await testPrisma.event.create({
+      data: {
+        organizationId: actor.organizationId,
+        publicId: newPublicId('evt'),
+        eventType: 'cleanup.old',
+        payload: { data: {} },
+        createdAt: old,
+      },
+    });
+    const endpoint = await testPrisma.endpoint.create({
+      data: {
+        organizationId: actor.organizationId,
+        name: 'Cleanup endpoint',
+        url: 'https://receiver.example/hook',
+        signingSecretCiphertext: encryptSecret(generateSigningSecret(), encryptionKey, 'v1').ciphertext,
+        secretKeyVersion: 'v1',
+      },
+    });
+    const delivery = await testPrisma.delivery.create({
+      data: {
+        organizationId: actor.organizationId,
+        eventId: event.id,
+        endpointId: endpoint.id,
+        publicId: newPublicId('dlv'),
+        createdAt: old,
+      },
+    });
+    await testPrisma.outboxMessage.create({
+      data: {
+        organizationId: actor.organizationId,
+        aggregateType: 'DELIVERY',
+        aggregateId: delivery.id,
+        messageType: 'DELIVERY_REQUESTED',
+        payload: { delivery_id: delivery.id },
+        publishedAt: old,
+        createdAt: old,
+      },
+    });
+    await testPrisma.idempotencyKey.create({
+      data: {
+        organizationId: actor.organizationId,
+        key: 'expired-cleanup',
+        requestHash: 'a'.repeat(64),
+        expiresAt: old,
+      },
+    });
+    await testPrisma.auditLog.create({
+      data: {
+        organizationId: actor.organizationId,
+        action: 'cleanup.fixture',
+        targetType: 'TEST',
+        targetId: 'old',
+        createdAt: old,
+      },
+    });
+    await testPrisma.session.updateMany({ where: { userId: actor.userId }, data: { expiresAt: old } });
+
+    const removed = await runCleanupOnce(testPrisma, {
+      batchSize: 10,
+      eventRetentionDays: 30,
+      outboxRetentionDays: 3,
+      auditLogRetentionDays: 365,
+    }, { clock: { now: () => now } });
+
+    expect(removed).toBeGreaterThanOrEqual(5);
+    expect(await testPrisma.event.findUnique({ where: { id: event.id } })).toBeNull();
+    expect(await testPrisma.delivery.findUnique({ where: { id: delivery.id } })).toBeNull();
+    expect(await testPrisma.outboxMessage.count()).toBe(0);
+    expect(await testPrisma.idempotencyKey.count()).toBe(0);
+    expect(await testPrisma.auditLog.count()).toBe(0);
+    expect(await testPrisma.session.count()).toBe(0);
   });
 });

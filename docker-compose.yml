@@ -36,5 +36,118 @@ services:
       timeout: 3s
       retries: 10
 
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment: &hookrelay-env
+      NODE_ENV: production
+      LOG_LEVEL: info
+      API_PORT: 4000
+      METRICS_PORT: 0
+      DASHBOARD_ORIGIN: http://localhost:3000
+      SESSION_COOKIE_NAME: hr_session
+      SESSION_TTL_DAYS: 7
+      DATABASE_URL: postgresql://hookrelay:hookrelay@postgres:5432/hookrelay
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://hookrelay:hookrelay@rabbitmq:5672
+      API_KEY_PEPPER: local-compose-pepper-change-me
+      ENDPOINT_SECRET_ENCRYPTION_KEY: dGVzdC1lbmNyeXB0aW9uLWtleS0zMi1ieXRlcy0xMjM=
+      ENDPOINT_SECRET_KEY_VERSION: v1
+      SSRF_ALLOW_PRIVATE: "false"
+    ports: ["4000:4000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    stop_grace_period: 30s
+
+  publisher:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    command: ["dist/publisher.js"]
+    environment:
+      <<: *hookrelay-env
+      METRICS_PORT: 9093
+    ports: ["9093:9093"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    stop_grace_period: 30s
+
+  consumer:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    command: ["dist/consumer.js"]
+    environment:
+      <<: *hookrelay-env
+      METRICS_PORT: 9092
+    ports: ["9092:9092"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    stop_grace_period: 30s
+
+  scheduler:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    command: ["dist/scheduler.js"]
+    environment:
+      <<: *hookrelay-env
+      METRICS_PORT: 9094
+      CLEANUP_INTERVAL_MS: 3600000
+    ports: ["9094:9094"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    stop_grace_period: 30s
+
+  dashboard:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+    ports: ["3000:8080"]
+    depends_on:
+      api: { condition: service_started }
+    stop_grace_period: 10s
+
+  postgres-exporter:
+    profiles: ["full"]
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME: postgresql://hookrelay:hookrelay@postgres:5432/hookrelay?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  prometheus:
+    profiles: ["full"]
+    image: prom/prometheus:v3.5.0
+    ports: ["9090:9090"]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      api: { condition: service_started }
+      consumer: { condition: service_started }
+      publisher: { condition: service_started }
+      scheduler: { condition: service_started }
+
+  grafana:
+    profiles: ["full"]
+    image: grafana/grafana:12.1.1
+    ports: ["3001:3000"]
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus: { condition: service_started }
+
 volumes:
   pgdata:

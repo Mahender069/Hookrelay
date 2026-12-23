@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { Env } from '@hookrelay/config';
-import type { Logger } from '@hookrelay/observability';
+import { appMetrics, type Logger } from '@hookrelay/observability';
 import type { Redis } from 'ioredis';
 import { AppError } from '../errors/app-error.js';
 
@@ -52,6 +52,7 @@ export function createIngestRateLimiter(redis: Redis, env: Env, logger: Logger) 
       }
       next();
     } catch (error) {
+      appMetrics.redisFailopen.inc();
       logger.warn({ error, organizationId }, 'ingestion rate limiter unavailable; failing open');
       next();
     }

@@ -1,0 +1,18 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {"title": "API request rate", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "sum(rate(hookrelay_http_request_duration_seconds_count[5m]))", "legendFormat": "requests/s"}]},
+    {"title": "API p95 latency", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(hookrelay_http_request_duration_seconds_bucket[5m])))", "legendFormat": "p95"}]},
+    {"title": "Delivery outcomes", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "sum by (status) (rate(hookrelay_deliveries_total[5m]))", "legendFormat": "{{status}}"}]},
+    {"title": "Delivery p95 duration", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(hookrelay_delivery_duration_seconds_bucket[5m])))", "legendFormat": "p95 seconds"}]},
+    {"title": "Recovery pressure", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "hookrelay_outbox_pending", "legendFormat": "outbox"}, {"expr": "hookrelay_retry_due", "legendFormat": "retry due"}, {"expr": "hookrelay_processing_stuck", "legendFormat": "processing stuck"}, {"expr": "hookrelay_pending_stale", "legendFormat": "pending stale"}]},
+    {"title": "Queue depth", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "hookrelay_queue_messages", "legendFormat": "{{queue}}"}]}
+  ],
+  "schemaVersion": 39,
+  "tags": ["hookrelay", "operations"],
+  "templating": {"list": []},
+  "time": {"from": "now-6h", "to": "now"},
+  "title": "HookRelay Operations",
+  "version": 1
+}

@@ -4,11 +4,45 @@ Reliable webhook delivery infrastructure: durable event ingestion, asynchronous 
 
 **Guarantee:** at-least-once delivery attempts with stable event/delivery IDs. Receivers must be idempotent.
 
-> Fill in sections marked _TODO_ as phases complete.
+The user-facing setup and operations guide lives in the repository root
+[`README.md`](../README.md). This folder contains the detailed architecture,
+API, security, testing, delivery-engine, and operations references.
 
 ## Architecture in one picture
 
-_TODO: paste the flowchart from `docs/architecture.md §1` (renders on GitHub)._
+```mermaid
+flowchart LR
+    subgraph Clients
+      APP[Customer backend]
+      WEB[React dashboard]
+    end
+
+    subgraph Processes
+      API[api<br/>Express]
+      PUB[publisher<br/>outbox → RabbitMQ]
+      CON[consumer<br/>delivery worker]
+      SCH[scheduler<br/>retry + reaper + sweeper]
+    end
+
+    subgraph Infra
+      PG[(PostgreSQL<br/>source of truth)]
+      MQ[(RabbitMQ)]
+      RD[(Redis)]
+    end
+
+    DEST[Customer webhook endpoints]
+
+    APP -->|POST /events + API key| API
+    WEB -->|session cookie| API
+    API --> PG
+    API --> RD
+    PUB --> PG
+    PUB --> MQ
+    MQ --> CON
+    CON --> PG
+    CON -->|signed HTTPS POST| DEST
+    SCH --> PG
+```
 
 Key ideas: PostgreSQL is the source of truth · transactional outbox → RabbitMQ · lease-based workers · DB-backed retry scheduler · SSRF-safe egress · tenant-scoped everything. Details: [`docs/architecture.md`](docs/architecture.md), [`docs/delivery-engine.md`](docs/delivery-engine.md).
 
@@ -43,11 +77,25 @@ curl -X POST http://localhost:4000/api/v1/events \
   -d '{"event_type":"payment.succeeded","data":{"payment_id":"p_1","amount":25000,"currency":"INR"}}'
 ```
 
-_TODO: expected `202` response, and where to see the delivery in the dashboard._
+The API returns `202 Accepted` with the public event ID and creation timestamp:
+
+```json
+{
+  "event_id": "evt_01J...",
+  "status": "ACCEPTED",
+  "created_at": "2026-12-23T10:00:00.000Z"
+}
+```
+
+Open the dashboard at `http://localhost:3000`, select the organization, and use
+Events or Deliveries to inspect the accepted event and its fan-out deliveries.
 
 ## Verify a webhook (receiver side)
 
-_TODO: paste the receiver example from `docs/delivery-engine.md §6`._
+For a raw-body signature verification example, see
+[`docs/delivery-engine.md §6`](docs/delivery-engine.md#6-signing). For a local
+receiver, start `pnpm dev:receiver` with `RECEIVER_SIM_SECRET` set and point an
+endpoint at `http://localhost:4100/ok` or `/flaky?failFirst=3`.
 
 ## Failure demo
 
@@ -78,7 +126,12 @@ Metrics, alerts, runbooks: [`docs/operations.md`](docs/operations.md).
 
 ## Capacity & limits
 
-_TODO (Phase 7): measured numbers from k6 runs in `docs/capacity.md`._
+Measured local throughput, slow-destination recovery, dependency-restart
+results, and backup/restore timings are recorded in
+[`docs/capacity.md`](capacity.md). The RabbitMQ and PostgreSQL restart runs
+also document two recovery defects that require follow-up: the consumer did
+not resubscribe automatically after a broker reset, and the scheduler stopped
+after its first database connection error.
 
 ## Design decisions
 

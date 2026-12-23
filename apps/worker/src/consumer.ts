@@ -4,15 +4,20 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Channel, ChannelModel } from 'amqplib';
 import { loadEnv } from '@hookrelay/config';
 import { createPrismaClient } from '@hookrelay/database';
-import { createLogger } from '@hookrelay/observability';
+import { appMetrics, createLogger, startMetricsServer } from '@hookrelay/observability';
 import { handleDeliveryMessage } from './consumer-handler.js';
-import { DELIVERY_QUEUE, assertDeliveryTopology } from './queues/topology.js';
+import {
+  DELIVERY_DEAD_LETTER_QUEUE,
+  DELIVERY_QUEUE,
+  assertDeliveryTopology,
+} from './queues/topology.js';
 import { connectRabbit } from './queues/connection.js';
 import { DeliveryService } from './services/delivery.service.js';
 
 const env = loadEnv();
 const prisma = createPrismaClient(env.DATABASE_URL);
 const logger = createLogger({ level: env.LOG_LEVEL, name: 'delivery-consumer' });
+const metricsServer = startMetricsServer(env.METRICS_PORT);
 const workerId = `${hostname()}:${process.pid}:${randomBytes(3).toString('hex')}`;
 
 export async function runConsumer(signal: AbortSignal): Promise<void> {
@@ -22,6 +27,7 @@ export async function runConsumer(signal: AbortSignal): Promise<void> {
   let consumerTag: string | undefined;
   let reconnectDelayMs = 1000;
   while (!signal.aborted) {
+    let queueMetricsTimer: NodeJS.Timeout | undefined;
     try {
       const activeConnection = await connectRabbit(env.RABBITMQ_URL);
       connection = activeConnection;
@@ -31,6 +37,20 @@ export async function runConsumer(signal: AbortSignal): Promise<void> {
       const activeChannel = await activeConnection.createChannel();
       channel = activeChannel;
       await assertDeliveryTopology(activeChannel);
+      const refreshQueueMetrics = async (): Promise<void> => {
+        try {
+          const [pending, dead] = await Promise.all([
+            activeChannel.checkQueue(DELIVERY_QUEUE),
+            activeChannel.checkQueue(DELIVERY_DEAD_LETTER_QUEUE),
+          ]);
+          appMetrics.queueMessages.set({ queue: DELIVERY_QUEUE }, pending.messageCount);
+          appMetrics.queueMessages.set({ queue: DELIVERY_DEAD_LETTER_QUEUE }, dead.messageCount);
+        } catch {
+          // Queue depth is diagnostic; a broker error must be handled by the consumer loop.
+        }
+      };
+      await refreshQueueMetrics();
+      queueMetricsTimer = setInterval(() => void refreshQueueMetrics(), 15_000);
       await activeChannel.prefetch(env.WORKER_PREFETCH);
       const deliveries = new DeliveryService(prisma, env, workerId);
       const result = await activeChannel.consume(
@@ -45,9 +65,16 @@ export async function runConsumer(signal: AbortSignal): Promise<void> {
               logger.error({ err: error, messageId, workerId }, 'delivery handler failed'),
           );
           inFlight.add(task);
+          appMetrics.workerInflight.set(inFlight.size);
           void task.then(
-            () => inFlight.delete(task),
-            () => inFlight.delete(task),
+            () => {
+              inFlight.delete(task);
+              appMetrics.workerInflight.set(inFlight.size);
+            },
+            () => {
+              inFlight.delete(task);
+              appMetrics.workerInflight.set(inFlight.size);
+            },
           );
         },
         { noAck: false },
@@ -79,6 +106,7 @@ export async function runConsumer(signal: AbortSignal): Promise<void> {
         reconnectDelayMs = Math.min(30_000, reconnectDelayMs * 2);
       }
     } finally {
+      if (queueMetricsTimer) clearInterval(queueMetricsTimer);
       await Promise.allSettled([channel?.close(), connection?.close()]);
       channel = undefined;
       connection = undefined;
@@ -97,5 +125,6 @@ void runConsumer(controller.signal)
     process.exitCode = 1;
   })
   .finally(async () => {
+    metricsServer?.close();
     await prisma.$disconnect();
   });

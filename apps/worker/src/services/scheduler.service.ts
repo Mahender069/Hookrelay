@@ -1,6 +1,8 @@
 import type { Clock, Rng } from '@hookrelay/core';
 import { decideNext, systemClock, systemRng } from '@hookrelay/core';
 import type { PrismaClient } from '@hookrelay/database';
+import { runCleanupOnce, type CleanupConfig } from './cleanup.service.js';
+import { refreshOperationalGauges } from './operational-metrics.service.js';
 
 export interface SchedulerConfig {
   batchSize: number;
@@ -10,6 +12,8 @@ export interface SchedulerConfig {
   pollIntervalMs?: number;
   leaseReaperIntervalMs?: number;
   pendingSweeperIntervalMs?: number;
+  cleanupIntervalMs?: number;
+  cleanup?: CleanupConfig;
 }
 
 export interface SchedulerDependencies {
@@ -196,7 +200,7 @@ export interface SchedulerLoopDependencies extends SchedulerDependencies {
   onLoopResult?: (loop: SchedulerLoopName, touched: number) => void;
 }
 
-export type SchedulerLoopName = 'retry_due' | 'processing_stuck' | 'pending_stale';
+export type SchedulerLoopName = 'retry_due' | 'processing_stuck' | 'pending_stale' | 'cleanup';
 
 function defaultSleep(milliseconds: number, signal: AbortSignal): Promise<void> {
   return new Promise<void>((resolve) => {
@@ -239,12 +243,17 @@ export async function runScheduler(
 ): Promise<void> {
   const sleep = dependencies.sleep ?? defaultSleep;
   const common = { clock: dependencies.clock, random: dependencies.random };
+  const tick = (work: () => Promise<number>) => async () => {
+    const touched = await work();
+    await refreshOperationalGauges(prisma, config.pendingSweepAfterSecs);
+    return touched;
+  };
   await Promise.all([
     runLoop(
       signal,
       config.pollIntervalMs ?? 1_000,
       'retry_due',
-      () => runDueRetryOnce(prisma, config, common),
+      tick(() => runDueRetryOnce(prisma, config, common)),
       sleep,
       dependencies.onLoopResult,
     ),
@@ -252,7 +261,7 @@ export async function runScheduler(
       signal,
       config.leaseReaperIntervalMs ?? 10_000,
       'processing_stuck',
-      () => runLeaseReaperOnce(prisma, config, common),
+      tick(() => runLeaseReaperOnce(prisma, config, common)),
       sleep,
       dependencies.onLoopResult,
     ),
@@ -260,7 +269,20 @@ export async function runScheduler(
       signal,
       config.pendingSweeperIntervalMs ?? 60_000,
       'pending_stale',
-      () => runPendingSweeperOnce(prisma, config, common),
+      tick(() => runPendingSweeperOnce(prisma, config, common)),
+      sleep,
+      dependencies.onLoopResult,
+    ),
+    runLoop(
+      signal,
+      config.cleanupIntervalMs ?? 3_600_000,
+      'cleanup',
+      tick(() => runCleanupOnce(prisma, config.cleanup ?? {
+        batchSize: config.batchSize,
+        eventRetentionDays: 30,
+        outboxRetentionDays: 3,
+        auditLogRetentionDays: 365,
+      }, common)),
       sleep,
       dependencies.onLoopResult,
     ),

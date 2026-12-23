@@ -26,12 +26,17 @@ const server = app.listen(env.API_PORT, () => {
   logger.info({ port: env.API_PORT }, 'api listening');
 });
 
+let shuttingDown = false;
+
 async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
   logger.info({ signal }, 'shutting down api');
-  server.close(async () => {
-    await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
-    process.exit(0);
+  server.closeIdleConnections?.();
+  await new Promise<void>((resolve) => {
+    server.close(() => resolve());
   });
+  await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
 }
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
