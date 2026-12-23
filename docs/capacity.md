@@ -1,16 +1,16 @@
 # Capacity and resilience measurements
 
-This file contains only measurements from real runs. Unmeasured scenarios stay
-explicitly marked as not run.
+This file contains only measurements from real runs. Results below are observed
+values from the local full-stack runs on 2026-12-22; no estimates are included.
 
 ## Environment
 
-- Date: 2026-12-22
-- Git source revision: `a82252827eb9ac88dae03ec119a52644518eb919` (Phase 7 working tree)
+- Date: 2026-12-22 to 2026-12-23
+- Git source revision: `21fd49c32ad904338ecd55b88bfe13d7e9af6bb8` plus the runtime-image fixes in this working tree
 - Host/CPU/RAM: not measured
 - PostgreSQL/RabbitMQ/Redis versions: PostgreSQL 16.16 / RabbitMQ 4.4.2 / Redis 7.4.11
 - k6 version: 2.4.0 (`grafana/k6:latest`)
-- API target: local API on `:4101`, PostgreSQL test database, no active delivery worker
+- API target: Dockerized API on `:4000`, with the publisher, consumer, scheduler, and receiver simulator active
 
 ## Ingestion throughput
 
@@ -23,14 +23,14 @@ explicitly marked as not run.
 
 | Scenario | Attempts | Terminal state | Queue lag | Recovery time |
 |---|---:|---|---:|---:|
-| Slow destination | not run | not run | not run | not run |
+| 10 VUs, 20s, 0.5s think time, receiver `/slow?ms=2000` | 328 | 328 `SUCCEEDED`, 0 failed | 176 broker messages / 154 DB-pending deliveries in the first post-run sample | 19.6s until all 329 fixture deliveries were terminal and the queue was empty |
 
 ## Dependency restart resilience
 
 | Scenario | Accepted events lost | Duplicate successful deliveries | Recovery time | Result |
 |---|---:|---:|---:|---|
-| RabbitMQ restart | not run | not run | not run | Not run |
-| PostgreSQL restart | not run | not run | not run | Not run |
+| RabbitMQ restart during 2 VUs / 30s | 0 of 787 observed events | 0 observed before intervention; 469 remained queued | 3.216s broker container restart; application recovery did not complete automatically | **FAIL** - API had 0 HTTP errors, but the consumer stayed at 0 consumers after the broker reset. A manual consumer restart was required to drain the queue. |
+| PostgreSQL restart during 2 VUs / 30s | 0 of 793 observed events; 128 requests returned 5xx | 0 before intervention; 1 retry was observed during manual cleanup | 3.113s database container restart; application recovery did not complete automatically | **FAIL** - k6 recorded 13.89% HTTP failures, above the 10% threshold. Publisher/scheduler/consumer restarts were required before the fixture drained. |
 
 ## Backup and restore
 
@@ -40,14 +40,24 @@ explicitly marked as not run.
 
 ## Method
 
-The ingestion run used `tests/load/ingest-throughput.js` with `RATE=20`,
+The earlier ingestion run used `tests/load/ingest-throughput.js` with `RATE=20`,
 `DURATION=10s`, `VUS=10`, and `MAX_VUS=20`. The burst run used
 `tests/load/burst.js` with `BURST_RATE=100`, `VUS=20`, and `MAX_VUS=50`.
 Both used a real API key and `BASE_URL=http://host.docker.internal:4101/api/v1`.
 The k6 summaries were emitted with
 `--summary-trend-stats=avg,min,med,max,p(90),p(95),p(99)`.
 
-Slow-destination delivery, RabbitMQ restart, and PostgreSQL restart scenarios
-are implemented as scripts but were not run in this session because the full
-worker/receiver stack was not started. They remain unmeasured rather than being
-filled with estimates.
+The slow-destination run used `tests/load/slow-destinations.js` with
+`VUS=10`, `DURATION=20s`, `THINK_SECONDS=0.5`, and a real receiver simulator
+that delayed each request by 2s. The restart runs used
+`tests/load/restart-resilience.js` with `VUS=2` and `DURATION=30s`; the
+RabbitMQ and PostgreSQL containers were each restarted during a run. Delivery
+counts and queue state were checked directly in PostgreSQL and RabbitMQ after
+each run. "Recovery" is marked failed when the service needed a manual worker
+restart; the container restart duration is still reported as the measured
+dependency restart time.
+
+Operational findings from these runs: the consumer did not re-subscribe after
+its RabbitMQ channel closed, and the scheduler's retry loop stopped after its
+first Prisma connection error. Those are measured failure modes, not capacity
+limits.
