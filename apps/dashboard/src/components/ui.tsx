@@ -1,7 +1,21 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Spinner } from '../auth';
 import { ApiError } from '../api/client';
 import { formatDate, utcTitle } from '../lib/format';
+
+type ButtonVariant = 'default' | 'outline' | 'ghost' | 'secondary';
+
+export function Button({ variant = 'default', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+  return <button className={`ui-button ui-button-${variant} ${className}`.trim()} {...props} />;
+}
+
+export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={`ui-input ${className}`.trim()} {...props} />;
+}
+
+export function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+  return <label className="field" htmlFor={htmlFor}><span>{label}</span>{children}</label>;
+}
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const message = error instanceof ApiError ? error.message : 'Something went wrong while loading this view.';
