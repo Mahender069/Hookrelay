@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, queryString } from './api/client';
 import { useAuth } from './auth';
-import { Page } from './components/layout';
+import { Brand, Page } from './components/layout';
 import { Button, ConfirmButton, EmptyState, ErrorState, Field, Input, LoadingState, Modal, SecretModal, Time } from './components/ui';
 import { safeJson, statusLabel } from './lib/format';
 import { revealSecret, type OneTimeSecret } from './lib/secret';
@@ -40,12 +40,12 @@ export function LoginPage({ register = false }: { register?: boolean }) {
   });
   return <div className="auth-page"><div className="auth-layout">
     <section className="auth-aside">
-      <div className="brand brand-inverse"><span className="brand-mark">↗</span> HookRelay</div>
+      <Brand inverse />
       <div className="auth-aside-copy"><span className="auth-kicker">WEBHOOK OPERATIONS</span><h2>Make every delivery count.</h2><p>Reliable event ingestion, safe retries, and clear delivery history for teams that ship quickly.</p></div>
-      <div className="auth-signal"><div className="signal-heading"><span className="signal-dot" /> System ready</div><div className="signal-row"><span>Delivery model</span><strong>At-least-once</strong></div><div className="signal-row"><span>Operational view</span><strong>Live analytics</strong></div></div>
+      <div className="auth-signal"><div className="signal-heading"><span className="signal-label">STATUS</span> System ready</div><div className="signal-row"><span>Delivery model</span><strong>At-least-once</strong></div><div className="signal-row"><span>Operational view</span><strong>Live analytics</strong></div></div>
     </section>
     <section className="auth-card">
-      <div className="auth-card-brand brand"><span className="brand-mark">↗</span> HookRelay</div>
+      <div className="auth-card-brand"><Brand /></div>
       <div className="auth-card-head"><span className="auth-overline">{register ? 'CREATE ACCOUNT' : 'WELCOME BACK'}</span><h1>{register ? 'Create your workspace' : 'Sign in to continue'}</h1><p>{register ? 'Set up your workspace and start monitoring deliveries.' : 'Access your delivery workspace.'}</p></div>
       <form onSubmit={(event) => { event.preventDefault(); setError(''); mutation.mutate(); }}>
         {register && <><Field label="Your name" htmlFor="name"><Input id="name" required autoComplete="name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Alex Morgan" /></Field><Field label="Organization" htmlFor="organization"><Input id="organization" required value={form.organization_name} onChange={(event) => setForm({ ...form, organization_name: event.target.value })} placeholder="Acme Inc." /></Field></>}
